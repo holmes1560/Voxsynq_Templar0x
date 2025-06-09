@@ -1,0 +1,53 @@
+#version: '3.8' # Specifies the version of the Docker Compose file format
+#
+#services: # Defines the services (containers) to run
+#  postgres_db: # Name of our PostgreSQL service
+#    image: postgres:15 # Use the official PostgreSQL image, version 15
+#    container_name: skype_clone_postgres # A friendly name for the running container
+#    environment: # Environment variables for the PostgreSQL container
+#      POSTGRES_USER: skypeuser # Username for the database
+#      POSTGRES_PASSWORD: skypepassword # Password for the database user
+#      POSTGRES_DB: skype_clone_db # Name of the database to create
+#    ports:
+#      - "5432:5432" # Map port 5432 on your host machine to port 5432 in the container
+#    volumes:
+#      - postgres_data:/var/lib/postgresql/data # Persist database data even if the container stops
+#
+#volumes: # Defines named volumes for data persistence
+#  postgres_data: # The volume name used above
+
+
+#version: '3.8'
+
+services:
+  postgres_db:
+    image: postgres:15
+    container_name: skype_clone_postgres
+    environment:
+      POSTGRES_USER: skypeuser
+      POSTGRES_PASSWORD: skypepassword
+      POSTGRES_DB: skype_clone_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  skype_backend: # Our Spring Boot application service
+    build: . # Build the image from the Dockerfile in the current directory (.)
+    container_name: skype_clone_backend_app
+    ports:
+      - "8080:8080" # Map host port 8080 to container port 8080
+    depends_on: # Ensures postgres_db starts before skype_backend
+      - postgres_db
+    environment:
+      # We can override application.properties here if needed, e.g., for different environments
+      # Or ensure application.properties points to the Dockerized DB
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres_db:5432/skype_clone_db # Use service name 'postgres_db'
+      SPRING_DATASOURCE_USERNAME: skypeuser
+      SPRING_DATASOURCE_PASSWORD: skypepassword
+      # Other environment variables like JWT secret can be set here too for better security
+      # APP_JWT_SECRET: YourSuperSecretJWTKeyForSkypeCloneAppFromDockerCompose
+    restart: on-failure # Restart the container if it fails
+
+volumes:
+  postgres_data:
