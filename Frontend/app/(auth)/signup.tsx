@@ -1,66 +1,51 @@
-import { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  TextInput,
-  Pressable,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StatusBar,
-  Alert,
-} from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { router } from 'expo-router';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-const LoginScreen = () => {
+const SignupScreen = () => {
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
 
-  const handleLogin = async () => {
-    if (!email || !password) {
+  const handleSignup = async () => {
+    if (!email || !password || !confirmPassword) {
       Alert.alert('Error', 'Please fill in all fields');
       return;
     }
-
     if (!isValidEmail(email)) {
       Alert.alert('Error', 'Please enter a valid email address');
       return;
     }
-
+    if (password !== confirmPassword) {
+      Alert.alert('Error', 'Passwords do not match');
+      return;
+    }
     setIsLoading(true);
-    
-    // Simulate login process
+    // Simulate signup process
     setTimeout(() => {
       setIsLoading(false);
-      Alert.alert('Success', 'Login successful!', [
+      Alert.alert('Success', 'Account created!', [
         {
           text: 'OK',
           onPress: () => {
-            // Navigate to home screen
-            console.log('Navigate to Home Screen');
+            router.replace('/login');
           }
         }
       ]);
-      router.replace('/(tabs)'); 
     }, 2000);
   };
 
-  const handleForgotPassword = () => {
-    Alert.alert('Forgot Password', 'Password reset link will be sent to your email');
+  const handleSignIn = () => {
+    router.replace('/login');
   };
 
-  const handleSignUp = () => {
-    router.replace("/signup")
-  };
-
-  const isValidEmail = (email) => {
+  const isValidEmail = (email: string) => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return emailRegex.test(email);
   };
@@ -68,7 +53,13 @@ const LoginScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#2196F3" />
-      
+      {/* Back Arrow to Onboarding */}
+      <Pressable
+        onPress={() => router.replace('/welcome')}
+        style={{ position: 'absolute', top: 50, left: 20, zIndex: 10, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20, padding: 8, width: 40, height: 40, justifyContent: 'center', alignItems: 'center' }}
+      >
+        <Ionicons name="chevron-back" size={24} color="#fff" />
+      </Pressable>
       <KeyboardAvoidingView 
         style={styles.keyboardContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -89,10 +80,10 @@ const LoginScreen = () => {
             </View>
           </View>
 
-          {/* Login Form */}
+          {/* Signup Form */}
           <View style={styles.formContainer}>
-            <Text style={styles.welcomeText}>Welcome Back!</Text>
-            <Text style={styles.subtitleText}>Sign in to continue</Text>
+            <Text style={styles.welcomeText}>Create Account</Text>
+            <Text style={styles.subtitleText}>Sign up to get started</Text>
 
             {/* Email Input */}
             <View style={styles.inputContainer}>
@@ -134,35 +125,43 @@ const LoginScreen = () => {
               </Pressable>
             </View>
 
-            {/* Remember Me & Forgot Password */}
-            <View style={styles.optionsRow}>
+            {/* Confirm Password Input */}
+            <View style={styles.inputContainer}>
+              <Ionicons name="lock-closed" size={20} color="#666" style={styles.inputIcon} />
+              <TextInput
+                style={[styles.textInput, { flex: 1 }]}
+                placeholder="Confirm Password"
+                placeholderTextColor="#999"
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                secureTextEntry={!showConfirmPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
               <Pressable 
-                style={styles.rememberMeContainer}
-                onPress={() => setRememberMe(!rememberMe)}
+                onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                style={styles.eyeIcon}
               >
-                <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
-                  {rememberMe && <Ionicons name="checkmark" size={14} color="#fff" />}
-                </View>
-                <Text style={styles.rememberMeText}>Remember me</Text>
-              </Pressable>
-              
-              <Pressable onPress={handleForgotPassword}>
-                <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
+                <Ionicons 
+                  name={showConfirmPassword ? "eye-off" : "eye"} 
+                  size={20} 
+                  color="#666" 
+                />
               </Pressable>
             </View>
 
-            {/* Login Button */}
+            {/* Signup Button */}
             <Pressable 
-              style={[styles.loginButton, isLoading && styles.loginButtonLoading]}
-              onPress={handleLogin}
+              style={[styles.signupButton, isLoading && styles.signupButtonLoading]}
+              onPress={handleSignup}
               disabled={isLoading}
             >
               {isLoading ? (
                 <View style={styles.loadingContainer}>
-                  <Text style={styles.loginButtonText}>Signing in...</Text>
+                  <Text style={styles.signupButtonText}>Signing Up...</Text>
                 </View>
               ) : (
-                <Text style={styles.loginButtonText}>Sign In</Text>
+                <Text style={styles.signupButtonText}>Sign Up</Text>
               )}
             </Pressable>
 
@@ -172,13 +171,12 @@ const LoginScreen = () => {
               <Text style={styles.dividerText}>Enjoy Communication</Text>
               <View style={styles.divider} />
             </View>
-           
 
-            {/* Sign Up Link */}
-            <View style={styles.signUpContainer}>
-              <Text style={styles.signUpText}>Don't have an account? </Text>
-              <Pressable onPress={handleSignUp}>
-                <Text style={styles.signUpLink}>Sign Up</Text>
+            {/* Sign In Link */}
+            <View style={styles.signinContainer}>
+              <Text style={styles.signinText}>Already have an account? </Text>
+              <Pressable onPress={handleSignIn}>
+                <Text style={styles.signinLink}>Sign In</Text>
               </Pressable>
             </View>
           </View>
@@ -270,40 +268,7 @@ const styles = StyleSheet.create({
   eyeIcon: {
     padding: 5,
   },
-  optionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 30,
-  },
-  rememberMeContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    borderWidth: 2,
-    borderColor: '#ddd',
-    marginRight: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  checkboxChecked: {
-    backgroundColor: '#2196F3',
-    borderColor: '#2196F3',
-  },
-  rememberMeText: {
-    fontSize: 14,
-    color: '#666',
-  },
-  forgotPasswordText: {
-    fontSize: 14,
-    color: '#2196F3',
-    fontWeight: '600',
-  },
-  loginButton: {
+  signupButton: {
     backgroundColor: '#2196F3',
     paddingVertical: 18,
     borderRadius: 12,
@@ -315,10 +280,10 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 5,
   },
-  loginButtonLoading: {
+  signupButtonLoading: {
     backgroundColor: '#90CAF9',
   },
-  loginButtonText: {
+  signupButtonText: {
     color: '#fff',
     fontSize: 18,
     fontWeight: 'bold',
@@ -343,22 +308,26 @@ const styles = StyleSheet.create({
     color: '#666',
     fontWeight: '500',
   },
- 
-  signUpContainer: {
+  signinContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     marginTop: 20,
   },
-  signUpText: {
+  signinText: {
     fontSize: 16,
     color: '#666',
   },
-  signUpLink: {
+  signinLink: {
     fontSize: 16,
     color: '#2196F3',
     fontWeight: 'bold',
   },
 });
 
-export default LoginScreen;
+export default SignupScreen;
+
+// Hide Expo Router header for this screen
+export const screenOptions = {
+  headerShown: false,
+};

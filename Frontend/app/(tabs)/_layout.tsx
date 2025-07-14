@@ -1,7 +1,7 @@
-import { View, Text } from "react-native";
-import React from "react";
-import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { Tabs } from "expo-router";
+import React from "react";
+import { Text, View } from "react-native";
 
 const _layout = () => {
   return (
@@ -11,11 +11,11 @@ const _layout = () => {
                     tabBarShowLabel: false,
                     tabBarStyle: {
                         borderTopWidth: 0,
-                        // paddingVertical: 10
                         height: 70,
                         flexDirection:  "row",
                         justifyContent: "center",
-                        alignItems: "center"
+                        alignItems: "center",
+                        marginBottom: 18, // Add margin to bring tabs up
                     },
                     tabBarIcon: ({ focused, color }) => {
                         let IconName: any;
@@ -36,7 +36,7 @@ const _layout = () => {
 
                         return (
                             <View
-                            style={{
+                              style={{
                                 display: "flex",
                                 flexDirection: "column",
                                 alignItems: "center",
@@ -47,14 +47,13 @@ const _layout = () => {
                                 marginTop: 10,
                                 gap: 6,
                                 width: 100,
-                                height: 40
-                            }}
+                                height: 40,
+                              }}
                             >
-                                <Ionicons name={IconName} size={24} color={focused ? "rgb(40, 144, 241)" : color} />
-                
-                                    <Text className={`${focused ?'rgb(40, 144, 241)' : color}`}>
-                                        {label}
-                                    </Text>
+                              <Ionicons name={IconName} size={24} color={focused ? "rgb(40, 144, 241)" : color} />
+                              <Text style={{ color: focused ? "rgb(40, 144, 241)" : color }}>
+                                {label}
+                              </Text>
                             </View>
                         )
                     }

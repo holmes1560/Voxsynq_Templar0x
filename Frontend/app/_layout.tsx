@@ -25,7 +25,7 @@ export default function RootLayout() {
         headerShown: false
       }}
     />
-    {/* <Stack.Screen
+    <Stack.Screen
       name="signup"
       options={{
         headerShown: false
@@ -36,7 +36,7 @@ export default function RootLayout() {
       options={{
         headerShown: false
       }}
-    /> */}
+    />
     
     <Stack.Screen
       name="welcome"

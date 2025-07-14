@@ -26,17 +26,18 @@ const HomeScreen = () => {
   const recentContacts = [
     { id: 1, name: 'Templer💖', status: 'online', lastSeen: 'Active now', avatar: null },
     { id: 2, name: 'Abdul Wahab', status: 'away', lastSeen: '2 hours ago', avatar: null },
-    { id: 3, name: 'Riri💕', status: 'offline', lastSeen: 'Yesterday', avatar: null },
+    { id: 3, name: 'Collins💪', status: 'offline', lastSeen: 'Yesterday', avatar: null },
     { id: 4, name: 'Nyanba👌', status: 'online', lastSeen: 'Active now', avatar: null },
+    { id: 5, name: 'Riri💕', status: 'online', lastSeen: 'Active now', avatar: null },
   ];
 
-  const recentCalls = [
+  const recentCalls: Call[] = [
     { id: 1, name: 'Templer💖', type: 'video', direction: 'incoming', time: '2 min ago', missed: false },
     { id: 2, name: 'Abdul Wahab', type: 'audio', direction: 'outgoing', time: '1 hour ago', missed: false },
     { id: 3, name: 'Riri💕', type: 'video', direction: 'incoming', time: '3 hours ago', missed: true },
   ];
 
-  const getStatusColor = (status) => {
+  const getStatusColor = (status: string) => {
     switch (status) {
       case 'online': return '#4CAF50';
       case 'away': return '#FF9800';
@@ -45,7 +46,15 @@ const HomeScreen = () => {
     }
   };
 
-  const ContactItem = ({ contact }) => (
+  type Contact = {
+    id: number;
+    name: string;
+    status: string;
+    lastSeen: string;
+    avatar: string | null;
+  };
+
+  const ContactItem = ({ contact }: { contact: Contact }) => (
     <Pressable style={styles.contactItem}>
       <View style={styles.contactInfo}>
         <View style={styles.avatarContainer}>
@@ -70,7 +79,16 @@ const HomeScreen = () => {
     </Pressable>
   );
 
-  const CallItem = ({ call }) => (
+  type Call = {
+    id: number;
+    name: string;
+    type: 'video' | 'audio';
+    direction: 'incoming' | 'outgoing';
+    time: string;
+    missed: boolean;
+  };
+
+  const CallItem = ({ call }: { call: Call }) => (
     <Pressable style={styles.callItem}>
     
       <View style={styles.callInfo}>

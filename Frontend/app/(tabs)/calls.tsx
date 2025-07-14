@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import CallActionBox from '../../components/CallActionBox';
+import CallActionBox from '../../components';
 
 const CallScreen = ({ 
   contactName = "Unknown Caller",

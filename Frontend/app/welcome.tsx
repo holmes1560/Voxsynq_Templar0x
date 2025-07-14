@@ -1,22 +1,5 @@
-import { useEffect, useRef } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  Pressable,
-  StatusBar,
-  Animated,
-  Dimensions,
-  ScrollView,
-} from "react-native";
-import Ionicons from "@expo/vector-icons/Ionicons";
-import Feather from "@expo/vector-icons/Feather";
-import { router } from "expo-router";
-
-const { height } = Dimensions.get("window");
-
 const WelcomeScreen = () => {
+  const router = useRouter();
   // Animation values
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(50)).current;
@@ -52,13 +35,18 @@ const WelcomeScreen = () => {
   }, []);
 
   const handleGetStarted = () => {
-    router.replace("/signup"); // Replace with your navigation logic
-    // Navigate to the main app screen
+    router.replace("/signup");
   };
 
-  const handleSkip = () => {
-    console.log("Navigate to Home");
-    // Add navigation logic here
+  const handleSignIn = () => {
+    router.replace("/login");
+  };
+
+
+  // Handle chevron/back button press
+  const handleChevronPress = () => {
+    // Go back to previous onboarding screen
+    router.back();
   };
 
   const logoRotation = logoRotateAnim.interpolate({
@@ -79,7 +67,7 @@ const WelcomeScreen = () => {
       title: "Voice Calls",
       description: "High-quality voice calls anywhere, anytime",
       color: "#4CAF50",
-      bgColor: "#E8F5E9", // Corrected typo: should be E8F5E9 (valid green shade)
+      bgColor: "#E8F5E9",
     },
     {
       icon: "chatbubbles",
@@ -92,22 +80,33 @@ const WelcomeScreen = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#2196F3" />
+      <StatusBar barStyle="light-content" backgroundColor="#2196F3" hidden={true} />
 
       <ScrollView
-        style={styles.scrollContainer}
-        contentContainerStyle={styles.scrollContent}
+        style={[styles.scrollContainer, { paddingTop: 0 }]}
+        contentContainerStyle={[styles.scrollContent, { paddingTop: 0 }]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Background Gradient */}
         <View style={styles.gradientBackground}>
-          {/* Skip Button */}
-          <Animated.View style={[styles.skipContainer, { opacity: fadeAnim }]}>
-            <Pressable onPress={handleSkip} style={styles.skipButton}>
-              <Text style={styles.skipText}>Skip</Text>
-            </Pressable>
-          </Animated.View>
-
+          {/* Chevron Button (top left, matches onboarding screens) */}
+          <Pressable style={styles.backContainer} onPress={() => router.replace('/Onboarding')} accessibilityRole="button">
+            {/* Back button styled like sign up/sign in screens */}
+            <View style={{
+              width: 40,
+              height: 40,
+              borderRadius: 20,
+              backgroundColor: 'rgba(255,255,255,0.25)',
+              justifyContent: 'center',
+              alignItems: 'center',
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.15,
+              shadowRadius: 4,
+              elevation: 4,
+            }}>
+              <Feather name="chevron-left" size={28} color="#fff" />
+            </View>
+          </Pressable>
           {/* Logo and App Name */}
           <Animated.View
             style={[
@@ -122,18 +121,40 @@ const WelcomeScreen = () => {
               },
             ]}
           >
-            <View style={styles.logoContainer}>
-              <View style={styles.logoBackground}>
-                <Ionicons name="videocam" size={50} color="#fff" />
+            <View style={{ alignItems: 'center' }}>
+              {/* Double-layered bubble with blurred outer layer */}
+              <View style={{
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}>
+                {/* Outer blurred layer */}
+                <View style={{
+                  position: 'absolute',
+                  width: 120,
+                  height: 120,
+                  borderRadius: 60,
+                  backgroundColor: 'rgba(255,255,255,0.18)',
+                  shadowColor: '#2196F3',
+                  shadowOffset: { width: 0, height: 0 },
+                  shadowOpacity: 0.5,
+                  shadowRadius: 18,
+                  elevation: 16,
+                  zIndex: 1,
+                  // Simulate blur with opacity and shadow
+                }} />
+                {/* Inner solid layer */}
+                <View style={styles.logoBackground}>
+                  <Ionicons name="videocam" size={50} color="#fff" />
+                </View>
               </View>
-              <View style={styles.logoGlow} />
+              <Text style={{ color: '#fff', fontSize: 32, fontWeight: 'bold', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.15)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 4, marginTop: 12 }}>VoxSynq</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 16, textAlign: 'center', marginTop: 4 }}>Connect · Communicate · Collaborate</Text>
             </View>
-            <Text style={styles.appName}>VoxSynq</Text>
-            <Text style={styles.tagline}>
-              Connect • Communicate • Collaborate
-            </Text>
           </Animated.View>
-
+          {/* Why Choose VoxSynq? (not animated/rotated) */}
+          <View style={{ alignItems: 'center' }}>
+            <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 18, marginTop: 18, marginBottom: 12 }}>Why Choose VoxSynq?</Text>
+          </View>
           {/* Features Section */}
           <Animated.View
             style={[
@@ -144,8 +165,6 @@ const WelcomeScreen = () => {
               },
             ]}
           >
-            <Text style={styles.featuresTitle}>Why Choose VoxSynq?</Text>
-
             {features.map((feature, index) => (
               <Animated.View
                 key={index}
@@ -171,7 +190,7 @@ const WelcomeScreen = () => {
                   ]}
                 >
                   <Ionicons
-                    name={feature.icon}
+                    name={feature.icon as any}
                     size={24}
                     color={feature.color}
                   />
@@ -185,7 +204,6 @@ const WelcomeScreen = () => {
               </Animated.View>
             ))}
           </Animated.View>
-
           {/* Bottom Section */}
           <Animated.View
             style={[
@@ -193,50 +211,47 @@ const WelcomeScreen = () => {
               {
                 opacity: fadeAnim,
                 transform: [{ translateY: slideAnim }],
+                alignItems: 'center', // Center content horizontally
+                justifyContent: 'center', // Center content vertically
+                paddingTop: 10, // Move buttons up
+                paddingBottom: 10, // Reduce space at bottom
+                marginBottom: 0, // Remove extra margin
               },
             ]}
           >
             {/* Get Started Button */}
             <Pressable
-              style={styles.getStartedButton}
+              style={({ pressed }) => [
+                styles.getStartedButton,
+                { width: '75%' }
+              ]}
               onPress={handleGetStarted}
             >
-              <Text style={styles.getStartedText}>Get Started</Text>
-              <Feather
-                name="arrow-right"
-                size={20}
-                color="#2196F3"
-                style={styles.arrowIcon}
-              />
+              {({ pressed }) => (
+                <>
+                  <Text style={[styles.getStartedText, { opacity: pressed ? 0.6 : 1 }]}>Get Started</Text>
+                  <Feather
+                    name="arrow-right"
+                    size={20}
+                    color="#2196F3"
+                    style={styles.arrowIcon}
+                  />
+                </>
+              )}
             </Pressable>
-
             {/* Sign In Link */}
             <View style={styles.signInContainer}>
               <Text style={styles.signInText}>Already have an account? </Text>
-              <Pressable onPress={() => console.log("Navigate to Login")}>
-                <Text style={styles.signInLink}>Sign In</Text>
+              <Pressable
+                onPress={handleSignIn}
+                style={({ pressed }) => []}
+              >
+                {({ pressed }) => (
+                  <Text style={[styles.signInLink, { opacity: pressed ? 0.6 : 1 }]}>Sign In</Text>
+                )}
               </Pressable>
             </View>
-
-            {/* Stats */}
-            <View style={styles.statsContainer}>
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>CS</Text>
-                <Text style={styles.statLabel}>Students</Text>
-              </View>
-              <View style={styles.statDivider} />
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>Group 76</Text>
-                <Text style={styles.statLabel}>Second Year Project</Text>
-              </View>
-              <View style={styles.statDivider} />
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>Connect</Text>
-                <Text style={styles.statLabel}>With Us</Text>
-              </View>
-            </View>
           </Animated.View>
-
           {/* Decorative Elements */}
           <View style={styles.decorativeCircle1} />
           <View style={styles.decorativeCircle2} />
@@ -246,6 +261,25 @@ const WelcomeScreen = () => {
     </SafeAreaView>
   );
 };
+
+
+import Feather from "@expo/vector-icons/Feather";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useRouter } from "expo-router";
+import React, { useEffect, useRef } from "react";
+import {
+  Animated,
+  Dimensions,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+
+const { height } = Dimensions.get("window");
 
 const styles = StyleSheet.create({
   container: {
@@ -265,19 +299,19 @@ const styles = StyleSheet.create({
     position: "relative",
     minHeight: height,
   },
-  skipContainer: {
+  backContainer: {
     position: "absolute",
     top: 50,
-    right: 20,
+    left: 20,
     zIndex: 10,
   },
-  skipButton: {
+  backButton: {
     paddingHorizontal: 16,
     paddingVertical: 8,
     backgroundColor: "rgba(255,255,255,0.2)",
     borderRadius: 20,
   },
-  skipText: {
+  backText: {
     color: "#fff",
     fontSize: 14,
     fontWeight: "600",
@@ -481,3 +515,8 @@ const styles = StyleSheet.create({
 });
 
 export default WelcomeScreen;
+
+// Hide Expo Router header for this screen
+export const screenOptions = {
+  headerShown: false,
+};
