@@ -1,100 +1,329 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, FlatList, Pressable, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  View, Text, StyleSheet, SafeAreaView, FlatList, Pressable, Image, Modal,
+  Animated, ActivityIndicator, TextInput, Alert
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { messageService } from '@/services/api';
-import { Ionicons } from '@expo/vector-icons';
 
-const ConversationItem = ({ item, currentUser, router }) => {
-  if (!currentUser) return null; // Don't render if we don't know the current user yet
-
-  const otherUser = item.senderId === currentUser.id
-    ? { id: item.recipientId, name: item.recipientUsername }
-    : { id: item.senderId, name: item.senderUsername };
-
-  const openChat = () => {
-    router.push({
-      pathname: `/chat/${otherUser.id}`,
-      params: { contactName: otherUser.name }
-    });
-  };
-
+// This component can be extracted to its own file later if needed
+// It highlights the search text within a larger string.
+const HighlightedText = ({ text = '', highlight = '' }) => {
+  if (!highlight.trim()) {
+    return <Text>{text}</Text>;
+  }
+  const regex = new RegExp(`(${highlight})`, 'gi');
+  const parts = text.split(regex);
   return (
-    <Pressable style={styles.itemContainer} onPress={openChat}>
-      <View style={styles.avatar}>
-        <Text style={styles.avatarText}>{otherUser.name.charAt(0).toUpperCase()}</Text>
-      </View>
-      <View style={styles.itemContent}>
-        <View style={styles.itemHeader}>
-          <Text style={styles.itemName}>{otherUser.name}</Text>
-          <Text style={styles.itemTimestamp}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
-        </View>
-        <Text style={styles.itemPreview} numberOfLines={1}>{item.content}</Text>
-      </View>
-    </Pressable>
+    <Text>
+      {parts.map((part, i) =>
+        part.toLowerCase() === highlight.toLowerCase() ? (
+          <Text key={i} style={styles.highlightedText}>{part}</Text>
+        ) : (
+          part
+        )
+      )}
+    </Text>
   );
 };
+
 
 const ChatsListScreen = () => {
   const router = useRouter();
   const { authData } = useAuth();
+
+  // --- STATE MANAGEMENT: Merged from both versions ---
+  // State from our working version
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // UI state from the new version
+  const [modalVisible, setModalVisible] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [toggleSearch, setToggleSearch] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedChats, setSelectedChats] = useState(new Set());
+
+  // Animation refs from the new version
+  const translateY = useRef(new Animated.Value(0)).current;
+  const modalScale = useRef(new Animated.Value(0.8)).current;
+  const modalOpacity = useRef(new Animated.Value(0)).current;
+
+  // --- DATA FETCHING LOGIC: Transplanted from our working version ---
   useEffect(() => {
     const fetchConversations = async () => {
-      // Guard clause: Wait until authData is available.
       if (!authData) return;
-
       try {
         setLoading(true);
         const convos = await messageService.getConversations();
         setConversations(convos);
       } catch (error) {
         console.error("Failed to fetch conversations", error);
+        Alert.alert("Error", "Could not load your conversations.");
       } finally {
         setLoading(false);
       }
     };
-
     fetchConversations();
-  }, [authData]); // This effect now correctly depends on authData
+  }, [authData]); // Refreshes if the user logs in/out
 
-  // If loading the auth state OR fetching conversations, show a spinner.
-  if (loading || !authData) {
-    return <ActivityIndicator style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }} size="large" />;
+  // --- UI LOGIC & ANIMATIONS: Kept from the new version ---
+  useEffect(() => {
+    // This animation logic for the modal is kept exactly as it was.
+    if (modalVisible) {
+      modalScale.setValue(0.8);
+      modalOpacity.setValue(0);
+      Animated.parallel([
+        Animated.timing(modalScale, { toValue: 1, duration: 200, useNativeDriver: true }),
+        Animated.timing(modalOpacity, { toValue: 1, duration: 200, useNativeDriver: true }),
+      ]).start();
+    } else {
+      Animated.timing(modalOpacity, { toValue: 0, duration: 150, useNativeDriver: true }).start();
+    }
+  }, [modalVisible]);
+
+  // --- NAVIGATION: Kept from new version, but will require new screens ---
+  const handleNewChat = () => {
+      setModalVisible(false);
+      router.push('/new-chat'); // Now navigates to the new file we created
+  };
+ const handleNewGroupChat = () => {
+     setModalVisible(false);
+     router.push('/new-group-chat'); // Now navigates to the new file
+ };
+
+  // --- SELECTION MODE LOGIC: Adapted to work with our state ---
+  const handleLongPress = (chatId) => {
+    setSelectionMode(true);
+    setSelectedChats(new Set([chatId]));
+  };
+
+  const handleChatSelect = (chatId) => {
+    if (selectionMode) {
+      const newSelected = new Set(selectedChats);
+      newSelected.has(chatId) ? newSelected.delete(chatId) : newSelected.add(chatId);
+      setSelectedChats(newSelected);
+      if (newSelected.size === 0) setSelectionMode(false);
+    }
+  };
+
+  const handleDeleteSelected = () => {
+    // This now updates our local state. The change will not persist on reload.
+    // TODO: Implement a backend API call to delete these chats.
+    const updatedConversations = conversations.filter(chat => !selectedChats.has(chat.id));
+    setConversations(updatedConversations);
+    setSelectionMode(false);
+    setSelectedChats(new Set());
+  };
+
+  const exitSelectionMode = () => {
+    setSelectionMode(false);
+    setSelectedChats(new Set());
+  };
+
+  // --- SEARCH/FILTER LOGIC: Adapted to work with our real data ---
+  const filteredConversations = useMemo(() => {
+    if (!searchText.trim()) return conversations;
+    const lowerSearch = searchText.toLowerCase();
+    return conversations.filter(convo => {
+        const otherUser = convo.senderId === authData.user.id ? convo.recipientUsername : convo.senderUsername;
+        return otherUser.toLowerCase().includes(lowerSearch) ||
+               (convo.content && convo.content.toLowerCase().includes(lowerSearch));
+    });
+  }, [searchText, conversations, authData]);
+
+  // --- RENDER ITEM: Kept beautiful UI, adapted logic to our data structure ---
+  const renderChatItem = ({ item }) => {
+    if (!authData?.user) return null;
+
+    // Determine the "other user" from the conversation data
+    const otherUser = item.senderId === authData.user.id
+        ? { id: item.recipientId, name: item.recipientUsername }
+        : { id: item.senderId, name: item.senderUsername };
+
+    const isSelected = selectedChats.has(item.id);
+
+    return (
+      <Pressable
+        style={[styles.chatItem, isSelected && styles.chatItemSelectionMode]}
+        onPress={() => {
+          if (selectionMode) {
+            handleChatSelect(item.id);
+          } else {
+            // ADAPTED: Navigate to our working dynamic chat screen
+            router.push({ pathname: `/chat/${otherUser.id}`, params: { contactName: otherUser.name } });
+          }
+        }}
+        onLongPress={() => handleLongPress(item.id)}
+      >
+        {selectionMode && (
+          <Pressable
+            style={[styles.selectionCircle, isSelected && styles.selectionCircleSelected]}
+            onPress={() => handleChatSelect(item.id)}
+          >
+            {isSelected && <Ionicons name="checkmark" size={16} color="#fff" />}
+          </Pressable>
+        )}
+        <View style={styles.avatarContainer}>
+          <View style={styles.avatarFallback}>
+            <Text style={styles.avatarText}>{otherUser.name.charAt(0).toUpperCase()}</Text>
+          </View>
+        </View>
+        <View style={styles.chatInfo}>
+          <View style={styles.chatHeader}>
+            <Text style={styles.chatName}><HighlightedText text={otherUser.name} highlight={searchText} /></Text>
+            <Text style={styles.chatTime}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+          </View>
+          <View style={styles.chatFooter}>
+            <Text style={styles.lastMessage} numberOfLines={1}><HighlightedText text={item.content} highlight={searchText} /></Text>
+            {/* TODO: Add unread count logic later */}
+          </View>
+        </View>
+      </Pressable>
+    );
+  };
+
+  // --- MAIN RENDER: Using new UI structure with our loading/data state ---
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <ActivityIndicator size="large" color="#2196F3" />
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* Header with Selection Mode logic */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Chats</Text>
+        {selectionMode ? (
+          <>
+            <Pressable onPress={exitSelectionMode}>
+              <Text style={styles.cancelButtonText}>Cancel</Text>
+            </Pressable>
+            <Text style={styles.headerTitle}>{selectedChats.size} selected</Text>
+            <Pressable onPress={handleDeleteSelected}>
+              <Ionicons name="trash" size={24} color="#ff4444" />
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <Text style={styles.headerTitle}>Chats</Text>
+            <View style={styles.headerActions}>
+              <Pressable onPress={() => setToggleSearch(!toggleSearch)}>
+                <Ionicons name="search" size={24} color="#007AFF" />
+              </Pressable>
+              <Pressable onPress={() => setModalVisible(true)}>
+                <Ionicons name="add-circle" size={28} color="#007AFF" />
+              </Pressable>
+            </View>
+          </>
+        )}
       </View>
+
+      {/* Search Bar */}
+      {toggleSearch && <View style={styles.searchContainer}>
+        <Ionicons name="search" size={20} color="#666" style={styles.searchIcon} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search by name or message..."
+          value={searchText}
+          onChangeText={setSearchText}
+          autoFocus
+        />
+        {searchText.length > 0 && (
+          <Pressable onPress={() => setSearchText('')}>
+            <Ionicons name="close-circle" size={20} color="#999" />
+          </Pressable>
+        )}
+      </View>}
+
+      {/* Main List */}
       <FlatList
-        data={conversations}
-        renderItem={({ item }) => <ConversationItem item={item} currentUser={authData.user} router={router} />}
-        keyExtractor={(item) => item.id.toString()}
-        ListEmptyComponent={<View style={{ flex: 1, justifyContent: 'center', alignItems: 'center'}}><Text style={styles.emptyText}>No chats yet. Start a conversation!</Text></View>}
+        data={toggleSearch ? filteredConversations : conversations}
+        renderItem={renderChatItem}
+        keyExtractor={item => item.id.toString()}
+        contentContainerStyle={styles.listContent}
+        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ListEmptyComponent={<View style={{ flex: 1, alignItems: 'center', paddingTop: 50}}><Text>No conversations yet.</Text></View>}
       />
+
+      {/* Modal for New Chat/Group */}
+      <Modal visible={modalVisible} transparent animationType="fade">
+        <Pressable style={styles.modalBackdrop} onPress={() => setModalVisible(false)}>
+            <Animated.View style={[styles.modalMenu, { transform: [{ scale: modalScale }], opacity: modalOpacity }]}>
+                <Pressable style={styles.modalMenuItem} onPress={handleNewChat}>
+                    <Ionicons name="chatbubble-outline" size={22} color="#007AFF" style={{ marginRight: 15 }} />
+                    <Text style={styles.modalMenuText}>New Chat</Text>
+                </Pressable>
+                <View style={styles.modalDivider} />
+                <Pressable style={styles.modalMenuItem} onPress={handleNewGroupChat}>
+                    <Ionicons name="people-outline" size={22} color="#007AFF" style={{ marginRight: 15 }} />
+                    <Text style={styles.modalMenuText}>New Group Chat</Text>
+                </Pressable>
+            </Animated.View>
+        </Pressable>
+      </Modal>
+
     </SafeAreaView>
   );
 };
 
-// Styles remain the same
+// --- STYLES: Mostly from the new version, slightly adapted ---
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
-  header: { padding: 15, borderBottomWidth: 1, borderBottomColor: '#f0f0f0', alignItems: 'center' },
-  headerTitle: { fontSize: 20, fontWeight: 'bold' },
-  itemContainer: { flexDirection: 'row', padding: 15, borderBottomWidth: 1, borderBottomColor: '#f0f0f0', alignItems: 'center' },
-  avatar: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#e0e0e0', justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-  avatarText: { fontSize: 20, color: '#666' },
-  itemContent: { flex: 1 },
-  itemHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  itemName: { fontSize: 16, fontWeight: 'bold' },
-  itemTimestamp: { fontSize: 12, color: '#888' },
-  itemPreview: { color: '#666' },
-  emptyText: { textAlign: 'center', marginTop: 50, color: '#888' },
+  header: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0', backgroundColor: '#fff',
+  },
+  headerTitle: { fontSize: 24, fontWeight: 'bold' },
+  headerActions: { flexDirection: 'row', gap: 16 },
+  cancelButtonText: { color: '#007AFF', fontSize: 16, fontWeight: '600' },
+  listContent: { paddingBottom: 20 },
+  chatItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, backgroundColor: '#fff' },
+  chatItemSelectionMode: { backgroundColor: '#eef5ff' },
+  selectionCircle: {
+    width: 24, height: 24, borderRadius: 12, borderWidth: 2,
+    borderColor: '#ccc', justifyContent: 'center', alignItems: 'center', marginRight: 16,
+  },
+  selectionCircleSelected: { backgroundColor: '#007AFF', borderColor: '#007AFF' },
+  avatarContainer: { marginRight: 12 },
+  avatarFallback: {
+    width: 52, height: 52, borderRadius: 26, backgroundColor: '#eef5ff',
+    justifyContent: 'center', alignItems: 'center',
+  },
+  avatarText: { fontSize: 22, color: '#007AFF', fontWeight: 'bold' },
+  chatInfo: { flex: 1, paddingVertical: 16 },
+  chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  chatName: { fontSize: 16, fontWeight: 'bold' },
+  highlightedText: { backgroundColor: '#FFF59D' },
+  chatTime: { fontSize: 12, color: '#888' },
+  chatFooter: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+  lastMessage: { flex: 1, fontSize: 14, color: '#666' },
+  separator: { height: 1, backgroundColor: '#f0f0f0', marginLeft: 80 },
+  searchContainer: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0f0f0',
+    borderRadius: 10, marginHorizontal: 16, marginVertical: 8, paddingHorizontal: 10,
+  },
+  searchIcon: { marginRight: 8 },
+  searchInput: { flex: 1, height: 40, fontSize: 16 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
+  modalMenu: {
+    position: 'absolute', top: 60, right: 16, backgroundColor: 'white',
+    borderRadius: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1, shadowRadius: 10, elevation: 5,
+  },
+  modalMenuItem: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingVertical: 12, paddingHorizontal: 16,
+  },
+  modalMenuText: { fontSize: 16 },
+  modalDivider: { height: 1, backgroundColor: '#f0f0f0' },
 });
-
 
 export default ChatsListScreen;
