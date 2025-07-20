@@ -1,11 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, SafeAreaView, ActivityIndicator, Pressable } from 'react-native';
+import React, { useState, useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet, SectionList, SafeAreaView, ActivityIndicator, Pressable, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { userService } from '@/services/api';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
+import { userService } from '@/services/api';
 
-const ContactItem = ({ contact, router }) => {
+const ContactItem = ({ item, router }) => {
+  const contact = item;
+
   const openInfo = () => {
     router.push({
       pathname: '/contactInfo',
@@ -18,112 +20,246 @@ const ContactItem = ({ contact, router }) => {
     });
   };
 
-  const openChat = () => {
-    router.push({
-      pathname: `/chat/${contact.id}`,
-      params: { contactName: contact.username },
-    });
-  };
+  const onVoiceCall = () => alert(`Starting voice call with ${contact.username}...`);
+  const onVideoCall = () => alert(`Starting video call with ${contact.username}...`);
 
   return (
-    // We use a View as the main row container.
     <View style={styles.contactItemContainer}>
-      {/* Pressable area for the contact info */}
       <Pressable style={styles.infoContainer} onPress={openInfo}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{contact.username.charAt(0).toUpperCase()}</Text>
         </View>
-        <View style={styles.contactInfo}>
-          <Text style={styles.contactName}>{contact.username}</Text>
-          <Text style={styles.contactEmail}>{contact.email}</Text>
+        <View style={styles.contactDetails}>
+            <Text style={styles.contactName}>{contact.username}</Text>
+            <Text style={styles.contactEmail}>{contact.email}</Text>
         </View>
       </Pressable>
 
-      {/* Separate pressable area for the chat icon */}
-      <Pressable style={styles.chatIconContainer} onPress={openChat} hitSlop={20}>
-        <Ionicons name="chatbubble-ellipses-outline" size={24} color="#007AFF" />
-      </Pressable>
+      <View style={styles.callIconsContainer}>
+        <Pressable onPress={onVoiceCall} hitSlop={15}>
+            <Ionicons name="call" size={24} color="#007AFF" />
+        </Pressable>
+        <Pressable onPress={onVideoCall} hitSlop={15}>
+            <Ionicons name="videocam" size={24} color="#007AFF" />
+        </Pressable>
+      </View>
     </View>
   );
 };
 
 const ContactsScreen = () => {
-  const [contacts, setContacts] = useState([]);
+  const [allUsers, setAllUsers] = useState([]);
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // --- NEW STATE to control search bar visibility ---
+  const [isSearchVisible, setIsSearchVisible] = useState(false);
+
   const router = useRouter();
   const { authData } = useAuth();
 
   useEffect(() => {
-    const fetchContacts = async () => {
+    const fetchUsers = async () => {
+      if (!authData) return;
       try {
         setLoading(true);
-        setError(null);
-        const allUsers = await userService.getAllUsers();
-        if (authData?.user) {
-          const filteredUsers = allUsers.filter(user => user.id !== Number(authData.user.id));
-          setContacts(filteredUsers);
-        } else {
-          setContacts(allUsers);
-        }
-      } catch (e: any) {
-        setError(e.message || "Failed to fetch contacts.");
-      } finally {
-        setLoading(false);
-      }
+        const users = await userService.getAllUsers();
+        setAllUsers(users.filter(user => user.id !== authData.user.id));
+      } catch (error) { console.error("Failed to fetch contacts", error); }
+      finally { setLoading(false); }
     };
-
-    fetchContacts();
+    fetchUsers();
   }, [authData]);
 
-  if (loading) { /* ... render loading indicator ... */ }
-  if (error) { /* ... render error message ... */ }
+  const groupedUsers = useMemo(() => {
+    const filtered = allUsers.filter(user =>
+      user.username?.toLowerCase().includes(search.toLowerCase())
+    );
+
+    if (filtered.length === 0) return [];
+
+    const grouped = filtered.reduce((acc, user) => {
+      const firstLetter = user.username[0].toUpperCase();
+      if (!acc[firstLetter]) {
+        acc[firstLetter] = [];
+      }
+      acc[firstLetter].push(user);
+      return acc;
+    }, {});
+
+    return Object.keys(grouped).sort().map(letter => ({
+      title: letter,
+      data: grouped[letter].sort((a, b) => a.username.localeCompare(b.username))
+    }));
+
+  }, [search, allUsers]);
+
+  if (loading || !authData) {
+    return (
+      <SafeAreaView style={styles.loadingContainer}>
+        <ActivityIndicator size="large" />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Contacts</Text>
+        <View style={styles.headerIcons}>
+          {/* --- NEW FUNCTIONALITY: Pressing this icon toggles the search bar --- */}
+          <Pressable onPress={() => setIsSearchVisible(!isSearchVisible)}>
+            <Ionicons name="search" size={24} color="#007AFF" />
+          </Pressable>
+          <Pressable onPress={() => router.push('/new-chat')}>
+            <Ionicons name="person-add" size={24} color="#007AFF" />
+          </Pressable>
+        </View>
       </View>
-      <FlatList
-        data={contacts}
-        renderItem={({ item }) => <ContactItem contact={item} router={router} />}
+
+      {/* --- NEW: Conditionally render the search bar based on state --- */}
+      {isSearchVisible && (
+        <View style={styles.searchContainer}>
+            <Ionicons name="search" size={20} color="#8e8e93" style={styles.searchIcon} />
+            <TextInput
+            style={styles.searchInput}
+            placeholder="Search all contacts..."
+            value={search}
+            onChangeText={setSearch}
+            placeholderTextColor="#8e8e93"
+            autoFocus={true} // Automatically focus the input when it appears
+            />
+            {search.length > 0 && (
+                <Pressable onPress={() => setSearch('')}>
+                    <Ionicons name="close-circle" size={20} color="#8e8e93" />
+                </Pressable>
+            )}
+        </View>
+      )}
+
+      <SectionList
+        sections={groupedUsers}
+        renderItem={({ item }) => <ContactItem item={item} router={router} />}
         keyExtractor={(item) => item.id.toString()}
+        renderSectionHeader={({ section: { title } }) => (
+          <Text style={styles.sectionHeader}>{title}</Text>
+        )}
+        ListEmptyComponent={
+          <View style={styles.emptyContainer}>
+            <Text style={styles.emptyText}>{search ? 'No results found' : 'No contacts found.'}</Text>
+          </View>
+        }
       />
     </SafeAreaView>
   );
 };
 
-// --- CORRECTED STYLES ---
+// --- NEW STYLES have been added for the search bar ---
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  header: { backgroundColor: '#fff', padding: 15, borderBottomWidth: 1, borderBottomColor: '#f0f0f0', alignItems: 'center' },
-  headerTitle: { fontSize: 20, fontWeight: 'bold' },
-  // Container for the whole row
-  contactItemContainer: {
+  container: {
+    flex: 1,
+    backgroundColor: '#fff',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  header: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#f0f0f0',
-    alignItems: 'center',
   },
-  // Pressable area for the left side (info)
-  infoContainer: {
-    flex: 1, // Take up all available space
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: 'bold',
+  },
+  headerIcons: {
+    flexDirection: 'row',
+    gap: 20,
+  },
+  searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
-    paddingLeft: 15,
+    backgroundColor: '#f0f2f5',
+    borderRadius: 10,
+    marginHorizontal: 16,
+    marginTop: 10, // Add some space from the header
+    marginBottom: 5,
+    paddingHorizontal: 10,
   },
-  avatar: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#e0e0e0', justifyContent: 'center', alignItems: 'center', marginRight: 15, },
-  avatarText: { fontSize: 20, color: '#666' },
-  contactInfo: { flex: 1, },
-  contactName: { fontSize: 16, fontWeight: '600', },
-  contactEmail: { fontSize: 14, color: '#888', marginTop: 2, },
-  // Pressable area for the right side (chat icon)
-  chatIconContainer: {
+  searchIcon: {
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    height: 40,
+    fontSize: 16,
+  },
+  contactItemContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0f0f0',
+  },
+  infoContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#eef5ff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 16,
+  },
+  avatarText: {
+    fontSize: 20,
+    color: '#007AFF',
+    fontWeight: '600',
+  },
+  contactDetails: {
+    justifyContent: 'center',
+  },
+  contactName: {
+    fontSize: 17,
+    fontWeight: '500',
+    marginBottom: 2,
+  },
+  contactEmail: {
+    fontSize: 14,
+    color: '#888',
+  },
+  callIconsContainer: {
+    flexDirection: 'row',
     paddingHorizontal: 20,
     paddingVertical: 15,
+    gap: 25,
   },
-  // ... (you can add back center and errorText styles if needed)
+  sectionHeader: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    backgroundColor: '#f7f7f7',
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#888'
+  },
+  emptyContainer: {
+    paddingTop: 50,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontSize: 16,
+    color: '#888',
+  },
 });
 
 export default ContactsScreen;
