@@ -21,9 +21,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 
-
-@Configuration // Marks this as a Spring configuration class
-@EnableMethodSecurity // Enables method-level security (e.g., @PreAuthorize)
+@Configuration
+@EnableMethodSecurity
 public class WebSecurityConfig {
 
     @Autowired
@@ -32,7 +31,7 @@ public class WebSecurityConfig {
     @Autowired
     private AuthEntryPointJwt unauthorizedHandler;
 
-    @Bean // Defines a bean that Spring will manage
+    @Bean
     public AuthTokenFilter authenticationJwtTokenFilter() {
         return new AuthTokenFilter();
     }
@@ -40,8 +39,8 @@ public class WebSecurityConfig {
     @Bean
     public DaoAuthenticationProvider authenticationProvider() {
         DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
-        authProvider.setUserDetailsService(userDetailsService); // Our custom user details service
-        authProvider.setPasswordEncoder(passwordEncoder()); // Our password encoder
+        authProvider.setUserDetailsService(userDetailsService);
+        authProvider.setPasswordEncoder(passwordEncoder());
         return authProvider;
     }
 
@@ -52,48 +51,47 @@ public class WebSecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(); // Use BCrypt for strong password hashing
+        return new BCryptPasswordEncoder();
     }
 
     @Bean
     public CorsFilter corsFilter() {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowCredentials(true); // Allow cookies, authorization headers
-        config.addAllowedOriginPattern("*"); // Allow all origins (for development). For production, restrict this.
-        // Example for React Native app running on Expo Go or emulator:
-        // config.addAllowedOrigin("http://localhost:19006"); // Expo Web
-        // config.addAllowedOrigin("exp://192.168.1.100:19000"); // Your local IP for Expo Go
-        // It's often easier to allow * during early dev and then tighten.
-        config.addAllowedHeader("*"); // Allow all headers
-        config.addAllowedMethod("*"); // Allow all HTTP methods (GET, POST, PUT, DELETE, etc.)
-        source.registerCorsConfiguration("/**", config); // Apply CORS to all paths
+        config.setAllowCredentials(true);
+        config.addAllowedOriginPattern("*");
+        config.addAllowedHeader("*");
+        config.addAllowedMethod("*");
+        source.registerCorsConfiguration("/**", config);
         return new CorsFilter(source);
     }
 
-
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        http.csrf(AbstractHttpConfigurer::disable) // Disable CSRF (common for stateless APIs)
-                .cors(cors -> cors.configurationSource(request -> { // Apply CORS configuration
+        http.csrf(AbstractHttpConfigurer::disable)
+                .cors(cors -> cors.configurationSource(request -> {
                     CorsConfiguration config = new CorsConfiguration();
-                    config.setAllowedOriginPatterns(java.util.Collections.singletonList("*")); // Allow all origins for dev
-                    config.setAllowedMethods(java.util.Collections.singletonList("*")); // Allow all methods
-                    config.setAllowedHeaders(java.util.Collections.singletonList("*")); // Allow all headers
+                    config.setAllowedOriginPatterns(java.util.Collections.singletonList("*"));
+                    config.setAllowedMethods(java.util.Collections.singletonList("*"));
+                    config.setAllowedHeaders(java.util.Collections.singletonList("*"));
                     config.setAllowCredentials(true);
                     return config;
                 }))
-                .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler)) // Handle auth errors
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)) // No sessions
+                .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**").permitAll() // Allow public access to auth endpoints
-                        .requestMatchers("/ws/**").permitAll() // Allow public access to WebSocket endpoints
-                        .requestMatchers("/api/test/**").permitAll() // Example: public test endpoints
-                        .anyRequest().authenticated() // All other requests require authentication
+                        // Rule 1: Allow all requests to authentication and WebSocket endpoints without security.
+                        .requestMatchers("/api/auth/**", "/ws/**").permitAll()
+
+                        // Rule 2: Require authentication for ALL other requests under /api/.
+                        // This is simpler and covers /api/users, /api/messages/history/*, /api/messages/conversations etc.
+                        .requestMatchers("/api/**").authenticated()
+
+                        // Rule 3: For anything else not covered (unlikely in our app), deny it.
+                        .anyRequest().denyAll()
                 );
 
         http.authenticationProvider(authenticationProvider());
-        // Add our custom JWT filter before the standard UsernamePasswordAuthenticationFilter
         http.addFilterBefore(authenticationJwtTokenFilter(), UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data; // Lombok annotation for getters, setters, toString, etc.
 import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
+import java.time.Instant;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -39,10 +40,19 @@ public class User {
     @Email // Validation: ensures the email is in a valid format
     private String email;
 
+    @Column(nullable = false, updatable = false)
+    private Instant createdAt; // <-- ADD THIS FIELD
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = Instant.now();
+    }
+
     @Size(max = 100)
     private String fullName;
 
     private String profilePictureUrl; // URL to the profile picture
+
 
     // For Spring Security roles
     @ManyToMany(fetch = FetchType.EAGER) // EAGERly fetch roles with the user

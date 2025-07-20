@@ -3,18 +3,22 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+// NEW: Import our API service
+import { authService } from '@/services/api';
 
 const SignupScreen = () => {
   const router = useRouter();
   const [email, setEmail] = useState('');
+  const [username, setUsername] = useState(''); // NEW: Added username state
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
+  // NEW: Updated signup handler
   const handleSignup = async () => {
-    if (!email || !password || !confirmPassword) {
+    if (!username || !email || !password || !confirmPassword) {
       Alert.alert('Error', 'Please fill in all fields');
       return;
     }
@@ -26,23 +30,39 @@ const SignupScreen = () => {
       Alert.alert('Error', 'Passwords do not match');
       return;
     }
+
     setIsLoading(true);
-    // Simulate signup process
-    setTimeout(() => {
-      setIsLoading(false);
-      Alert.alert('Success', 'Account created!', [
+
+    try {
+      // Call our backend API
+      const response = await authService.signup({
+        username,
+        email,
+        password,
+      });
+
+      // Show success message from the backend
+      Alert.alert('Success', response.message, [
         {
           text: 'OK',
           onPress: () => {
-            router.replace('/login');
+            // Navigate to the login screen on success
+            router.replace('/(auth)/login');
           }
         }
       ]);
-    }, 2000);
+
+    } catch (error: any) {
+      // Show error message from the backend
+      Alert.alert('Signup Failed', error.message);
+    } finally {
+      // Ensure loading state is turned off regardless of success or failure
+      setIsLoading(false);
+    }
   };
 
   const handleSignIn = () => {
-    router.replace('/login');
+    router.replace('/(auth)/login');
   };
 
   const isValidEmail = (email: string) => {
@@ -60,11 +80,11 @@ const SignupScreen = () => {
       >
         <Ionicons name="chevron-back" size={24} color="#fff" />
       </Pressable>
-      <KeyboardAvoidingView 
+      <KeyboardAvoidingView
         style={styles.keyboardContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <ScrollView 
+        <ScrollView
           contentContainerStyle={styles.scrollContainer}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -84,6 +104,20 @@ const SignupScreen = () => {
           <View style={styles.formContainer}>
             <Text style={styles.welcomeText}>Create Account</Text>
             <Text style={styles.subtitleText}>Sign up to get started</Text>
+
+            {/* NEW: Username Input */}
+            <View style={styles.inputContainer}>
+              <Ionicons name="person" size={20} color="#666" style={styles.inputIcon} />
+              <TextInput
+                style={styles.textInput}
+                placeholder="Username"
+                placeholderTextColor="#999"
+                value={username}
+                onChangeText={setUsername}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
 
             {/* Email Input */}
             <View style={styles.inputContainer}>
@@ -113,14 +147,14 @@ const SignupScreen = () => {
                 autoCapitalize="none"
                 autoCorrect={false}
               />
-              <Pressable 
+              <Pressable
                 onPress={() => setShowPassword(!showPassword)}
                 style={styles.eyeIcon}
               >
-                <Ionicons 
-                  name={showPassword ? "eye-off" : "eye"} 
-                  size={20} 
-                  color="#666" 
+                <Ionicons
+                  name={showPassword ? "eye-off" : "eye"}
+                  size={20}
+                  color="#666"
                 />
               </Pressable>
             </View>
@@ -138,20 +172,20 @@ const SignupScreen = () => {
                 autoCapitalize="none"
                 autoCorrect={false}
               />
-              <Pressable 
+              <Pressable
                 onPress={() => setShowConfirmPassword(!showConfirmPassword)}
                 style={styles.eyeIcon}
               >
-                <Ionicons 
-                  name={showConfirmPassword ? "eye-off" : "eye"} 
-                  size={20} 
-                  color="#666" 
+                <Ionicons
+                  name={showConfirmPassword ? "eye-off" : "eye"}
+                  size={20}
+                  color="#666"
                 />
               </Pressable>
             </View>
 
             {/* Signup Button */}
-            <Pressable 
+            <Pressable
               style={[styles.signupButton, isLoading && styles.signupButtonLoading]}
               onPress={handleSignup}
               disabled={isLoading}
@@ -164,13 +198,6 @@ const SignupScreen = () => {
                 <Text style={styles.signupButtonText}>Sign Up</Text>
               )}
             </Pressable>
-
-            {/* Divider */}
-            <View style={styles.dividerContainer}>
-              <View style={styles.divider} />
-              <Text style={styles.dividerText}>Enjoy Communication</Text>
-              <View style={styles.divider} />
-            </View>
 
             {/* Sign In Link */}
             <View style={styles.signinContainer}>
@@ -186,6 +213,7 @@ const SignupScreen = () => {
   );
 };
 
+// Styles (I've added a few but kept the rest the same)
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -196,6 +224,7 @@ const styles = StyleSheet.create({
   },
   scrollContainer: {
     flexGrow: 1,
+    paddingBottom: 20, // Added padding to ensure content is scrollable
   },
   header: {
     alignItems: 'center',
@@ -273,6 +302,7 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
     borderRadius: 12,
     alignItems: 'center',
+    marginTop: 10, // Added margin
     marginBottom: 30,
     shadowColor: '#2196F3',
     shadowOffset: { width: 0, height: 4 },
@@ -292,22 +322,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  dividerContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 30,
-  },
-  divider: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#e9ecef',
-  },
-  dividerText: {
-    marginHorizontal: 20,
-    fontSize: 14,
-    color: '#666',
-    fontWeight: '500',
-  },
   signinContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -325,9 +339,5 @@ const styles = StyleSheet.create({
   },
 });
 
-export default SignupScreen;
 
-// Hide Expo Router header for this screen
-export const screenOptions = {
-  headerShown: false,
-};
+export default SignupScreen;

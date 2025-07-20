@@ -1,0 +1,62 @@
+import * as SecureStore from 'expo-secure-store';
+
+const API_BASE_URL = 'http://192.168.0.151:8080/api';
+
+async function request(endpoint: string, method: 'POST' | 'GET' | 'PUT' | 'DELETE' = 'GET', body?: any) {
+  // NEW: Get the token from secure storage
+  const token = await SecureStore.getItemAsync('authToken');
+
+  const headers = {
+    'Content-Type': 'application/json',
+  };
+
+  // NEW: If a token exists, add it to the Authorization header
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const config: RequestInit = {
+    method,
+    headers,
+  };
+
+  if (body) {
+    config.body = JSON.stringify(body);
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
+
+    if (!response.ok) {
+      // If status is 401 Unauthorized, maybe we should auto-logout? (Future improvement)
+      const errorData = await response.json();
+      throw new Error(errorData.message || 'An unknown error occurred.');
+    }
+
+    if (response.status === 204) {
+      return null;
+    }
+
+    return response.json();
+
+  } catch (error) {
+    console.error('API request error:', error);
+    throw error;
+  }
+}
+
+// Auth service remains the same
+export const authService = {
+  signup: (userData: any) => request('/auth/signup', 'POST', userData),
+  signin: (credentials: any) => request('/auth/signin', 'POST', credentials),
+};
+
+// NEW: User service to fetch users
+export const userService = {
+  getAllUsers: () => request('/users', 'GET'),
+};
+
+export const messageService = {
+   getChatHistory: (otherUserId: number) => request(`/messages/history/${otherUserId}`, 'GET'),
+   getConversations: () => request('/messages/conversations', 'GET'),
+};

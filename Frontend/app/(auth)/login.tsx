@@ -1,53 +1,55 @@
-
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+// NEW: Import our useAuth hook
+import { useAuth } from '@/context/AuthContext';
 
 const LoginScreen = () => {
   const router = useRouter();
-  const [email, setEmail] = useState('');
+  // NEW: Get the signIn function from our context
+  const { signIn } = useAuth();
+
+  // Your existing state variables
+  const [email, setEmail] = useState(''); // We'll use email for login as per backend setup
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
 
+  // NEW: Updated login handler
   const handleLogin = async () => {
     if (!email || !password) {
-      Alert.alert('Error', 'Please fill in all fields');
-      return;
-    }
-
-    if (!isValidEmail(email)) {
-      Alert.alert('Error', 'Please enter a valid email address');
+      Alert.alert('Error', 'Please enter your username and password');
       return;
     }
 
     setIsLoading(true);
-    
-    // Simulate login process
-    setTimeout(() => {
-      setIsLoading(false);
-      Alert.alert('Success', 'Login successful!', [
-        {
-          text: 'OK',
-          onPress: () => {
-            // Navigate to home screen
-            console.log('Navigate to Home Screen');
-          }
-        }
-      ]);
-      router.replace('/(tabs)'); 
-    }, 2000);
-  };
 
-  const handleForgotPassword = () => {
-    Alert.alert('Forgot Password', 'Password reset link will be sent to your email');
+    try {
+      // Call the signIn function from our AuthContext.
+      // NOTE: Our backend uses 'username' for signin, not email. We'll use the email field for username input for now.
+      await signIn({ username: email, password });
+
+      // If signIn is successful, the useEffect in _layout.tsx will automatically
+      // navigate us to the main app. We don't need to do it here.
+      // router.replace('/(tabs)'); // This is now handled globally
+
+    } catch (error: any) {
+      // If signIn throws an error, our API service will pass it here.
+      Alert.alert('Login Failed', error.message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleSignUp = () => {
-    router.replace("/signup")
+    router.replace('/(auth)/signup');
+  };
+
+  const handleForgotPassword = () => {
+    Alert.alert('Forgot Password', 'This feature is not yet implemented.');
   };
 
   const isValidEmail = (email: string) => {
@@ -58,23 +60,21 @@ const LoginScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#2196F3" />
-      {/* Back Arrow to Welcome */}
       <Pressable
         onPress={() => router.replace('/welcome')}
         style={{ position: 'absolute', top: 50, left: 20, zIndex: 10, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20, padding: 8, width: 40, height: 40, justifyContent: 'center', alignItems: 'center' }}
       >
         <Ionicons name="chevron-back" size={24} color="#fff" />
       </Pressable>
-      <KeyboardAvoidingView 
+      <KeyboardAvoidingView
         style={styles.keyboardContainer}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <ScrollView 
+        <ScrollView
           contentContainerStyle={styles.scrollContainer}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Header */}
           <View style={styles.header}>
             <View style={styles.logoContainer}>
               <View style={styles.logo}>
@@ -85,27 +85,25 @@ const LoginScreen = () => {
             </View>
           </View>
 
-          {/* Login Form */}
           <View style={styles.formContainer}>
             <Text style={styles.welcomeText}>Welcome Back!</Text>
             <Text style={styles.subtitleText}>Sign in to continue</Text>
 
-            {/* Email Input */}
+            {/* MODIFIED: This input is now for the USERNAME, but we keep the email icon/placeholder for now */}
             <View style={styles.inputContainer}>
-              <MaterialIcons name="email" size={20} color="#666" style={styles.inputIcon} />
+              <MaterialIcons name="person" size={20} color="#666" style={styles.inputIcon} />
               <TextInput
                 style={styles.textInput}
-                placeholder="Email address"
+                placeholder="Username"
                 placeholderTextColor="#999"
                 value={email}
                 onChangeText={setEmail}
-                keyboardType="email-address"
+                keyboardType="default"
                 autoCapitalize="none"
                 autoCorrect={false}
               />
             </View>
 
-            {/* Password Input */}
             <View style={styles.inputContainer}>
               <Ionicons name="lock-closed" size={20} color="#666" style={styles.inputIcon} />
               <TextInput
@@ -118,21 +116,20 @@ const LoginScreen = () => {
                 autoCapitalize="none"
                 autoCorrect={false}
               />
-              <Pressable 
+              <Pressable
                 onPress={() => setShowPassword(!showPassword)}
                 style={styles.eyeIcon}
               >
-                <Ionicons 
-                  name={showPassword ? "eye-off" : "eye"} 
-                  size={20} 
-                  color="#666" 
+                <Ionicons
+                  name={showPassword ? "eye-off" : "eye"}
+                  size={20}
+                  color="#666"
                 />
               </Pressable>
             </View>
 
-            {/* Remember Me & Forgot Password */}
             <View style={styles.optionsRow}>
-              <Pressable 
+              <Pressable
                 style={styles.rememberMeContainer}
                 onPress={() => setRememberMe(!rememberMe)}
               >
@@ -141,14 +138,13 @@ const LoginScreen = () => {
                 </View>
                 <Text style={styles.rememberMeText}>Remember me</Text>
               </Pressable>
-              
+
               <Pressable onPress={handleForgotPassword}>
                 <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
               </Pressable>
             </View>
 
-            {/* Login Button */}
-            <Pressable 
+            <Pressable
               style={[styles.loginButton, isLoading && styles.loginButtonLoading]}
               onPress={handleLogin}
               disabled={isLoading}
@@ -162,15 +158,6 @@ const LoginScreen = () => {
               )}
             </Pressable>
 
-            {/* Divider */}
-            <View style={styles.dividerContainer}>
-              <View style={styles.divider} />
-              <Text style={styles.dividerText}>Enjoy Communication</Text>
-              <View style={styles.divider} />
-            </View>
-           
-
-            {/* Sign Up Link */}
             <View style={styles.signUpContainer}>
               <Text style={styles.signUpText}>Don't have an account? </Text>
               <Pressable onPress={handleSignUp}>
@@ -184,6 +171,7 @@ const LoginScreen = () => {
   );
 };
 
+// Styles are the same as before
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -323,24 +311,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  dividerContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 30,
-  },
-  divider: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#e9ecef',
-  },
-  dividerText: {
-    marginHorizontal: 20,
-    fontSize: 14,
-    color: '#666',
-    fontWeight: '500',
-  },
- 
-  signUpContainer: {
+   signUpContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
@@ -358,8 +329,3 @@ const styles = StyleSheet.create({
 });
 
 export default LoginScreen;
-
-// Hide Expo Router header for this screen
-export const screenOptions = {
-  headerShown: false,
-};
