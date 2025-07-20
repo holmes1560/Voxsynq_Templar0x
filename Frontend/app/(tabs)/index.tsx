@@ -1,447 +1,174 @@
-import Feather from '@expo/vector-icons/Feather';
-import Ionicons from '@expo/vector-icons/Ionicons';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Pressable,
-  SafeAreaView,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  View
+  View, Text, StyleSheet, SafeAreaView, Pressable,
+  ActivityIndicator, RefreshControl, ScrollView
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { DailySummaryCard } from '@/components/home/DailySummaryCard';
+import { MoodRecommendationItem } from '@/components/home/MoodRecommendationItem';
+import { useAuth } from '@/context/AuthContext';
+import { userService } from '@/services/api';
+
+const QuickStat = ({ title, value, icon, color, onPress }) => (
+    <Pressable style={styles.statsCard} onPress={onPress}>
+        <View style={[styles.statsIcon, { backgroundColor: `${color}20` }]}>
+            <Ionicons name={icon as any} size={24} color={color} />
+        </View>
+        <Text style={styles.statsValue}>{value}</Text>
+        <Text style={styles.statsTitle}>{title}</Text>
+    </Pressable>
+);
 
 const HomeScreen = () => {
-  const [searchText, setSearchText] = useState('');
-  const [toggleSearch, settoggleSearch] = useState(false)
-  // useEffect(() => {
-  //   if (true) {
-  //     router.replace('/welcome');
-  //   }
-  // }, []);
-  // Mock data for recent contacts and calls
-  const recentContacts = [
-    { id: 1, name: 'Templer💖', status: 'online', lastSeen: 'Active now', avatar: null },
-    { id: 2, name: 'Abdul Wahab', status: 'away', lastSeen: '2 hours ago', avatar: null },
-    { id: 3, name: 'Collins💪', status: 'offline', lastSeen: 'Yesterday', avatar: null },
-    { id: 4, name: 'Nyanba👌', status: 'online', lastSeen: 'Active now', avatar: null },
-    { id: 5, name: 'Riri💕', status: 'online', lastSeen: 'Active now', avatar: null },
-  ];
+  const router = useRouter();
+  const { authData } = useAuth();
 
-  const recentCalls: Call[] = [
-    { id: 1, name: 'Templer💖', type: 'video', direction: 'incoming', time: '2 min ago', missed: false },
-    { id: 2, name: 'Abdul Wahab', type: 'audio', direction: 'outgoing', time: '1 hour ago', missed: false },
-    { id: 3, name: 'Riri💕', type: 'video', direction: 'incoming', time: '3 hours ago', missed: true },
-  ];
+  const [contacts, setContacts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'online': return '#4CAF50';
-      case 'away': return '#FF9800';
-      case 'offline': return '#9E9E9E';
-      default: return '#9E9E9E';
-    }
+  useEffect(() => {
+    const loadData = async () => {
+      if (!authData) return;
+      try {
+        setLoading(true);
+        const users = await userService.getAllUsers();
+        setContacts(users.filter(user => user.id !== authData.user.id));
+      } catch (err) { console.error("Failed to load home screen data", err); }
+      finally { setLoading(false); }
+    };
+    loadData();
+  }, [authData]);
+
+  const onRefresh = useCallback(async () => {
+      setIsRefreshing(true);
+      if (!authData) return;
+      try {
+        const users = await userService.getAllUsers();
+        setContacts(users.filter(user => user.id !== authData.user.id));
+      } catch (err) { console.error(err); }
+      setIsRefreshing(false);
+  }, [authData]);
+
+  const handleSendMessage = (contactId: string, contactName: string) => {
+    router.push({ pathname: `/chat/${contactId}`, params: { contactName } });
   };
 
-  type Contact = {
-    id: number;
-    name: string;
-    status: string;
-    lastSeen: string;
-    avatar: string | null;
-  };
+  const moodRecommendations = contacts.slice(0, 2).map((user: any, index: number) => ({
+      id: user.id.toString(),
+      contact: user.username,
+      contactId: user.id.toString(),
+      type: 'message' as 'message' | 'call' | 'video',
+      reason: index === 0 ? "They're online and active" : 'You usually chat on Tuesdays',
+      icon: index === 0 ? 'wifi' : 'calendar',
+  }));
 
-  const ContactItem = ({ contact }: { contact: Contact }) => (
-    <Pressable style={styles.contactItem}>
-      <View style={styles.contactInfo}>
-        <View style={styles.avatarContainer}>
-          <View style={[styles.avatar, { backgroundColor: contact.avatar ? 'transparent' : '#E3F2FD' }]}>
-            <Text style={styles.avatarText}>{contact.name.charAt(0)}</Text>
-          </View>
-          <View style={[styles.statusIndicator, { backgroundColor: getStatusColor(contact.status) }]} />
-        </View>
-        <View style={styles.contactDetails}>
-          <Text style={styles.contactName}>{contact.name}</Text>
-          <Text style={styles.contactStatus}>{contact.lastSeen}</Text>
-        </View>
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color="#007AFF" />
       </View>
-      <View style={styles.contactActions}>
-        <Pressable style={styles.actionButton}>
-          <Ionicons name="videocam" size={20} color="#2196F3" />
-        </Pressable>
-        <Pressable style={styles.actionButton}>
-          <Feather name="phone" size={18} color="#2196F3" />
-        </Pressable>
-      </View>
-    </Pressable>
-  );
-
-  type Call = {
-    id: number;
-    name: string;
-    type: 'video' | 'audio';
-    direction: 'incoming' | 'outgoing';
-    time: string;
-    missed: boolean;
-  };
-
-  const CallItem = ({ call }: { call: Call }) => (
-    <Pressable style={styles.callItem}>
-    
-      <View style={styles.callInfo}>
-        <View style={styles.callIconContainer}>
-          <MaterialIcons 
-            name={call.direction === 'incoming' ? 'call-received' : 'call-made'} 
-            size={20} 
-            color={call.missed ? '#F44336' : '#4CAF50'} 
-          />
-        </View>
-        <View style={styles.callDetails}>
-          <Text style={[styles.callName, call.missed && styles.missedCall]}>{call.name}</Text>
-          <View style={styles.callMeta}>
-            <Ionicons 
-              name={call.type === 'video' ? 'videocam' : 'call'} 
-              size={14} 
-              color="#666" 
-            />
-            <Text style={styles.callTime}>{call.time}</Text>
-          </View>
-        </View>
-      </View>
-      <Pressable style={styles.callBackButton}>
-        <Feather name="phone" size={18} color="#2196F3" />
-      </Pressable>
-    </Pressable>
-  );
-
-  const handleSearch = () => {
-    settoggleSearch(!toggleSearch)
+    );
   }
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
-      
-      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>VoxSynq</Text>
-        <View style={styles.headerActions}>
-          <Pressable onPress={handleSearch} style={styles.headerButton}>
-            <Ionicons name="search" size={24} color="#2196F3" />
-          </Pressable>
-          <Pressable style={styles.headerButton}>
-            <Ionicons name="add" size={24} color="#2196F3" />
-          </Pressable>
-          <Pressable style={styles.headerButton} onPress={()=> router.replace("/welcome")}>
-            <Ionicons name="ellipsis-horizontal" size={24} color="#2196F3" />
-          </Pressable>
-        </View>
+        <Pressable>
+          <Ionicons name="search" size={24} color="#007AFF" />
+        </Pressable>
       </View>
 
-      {/* Search Bar */}
-      {toggleSearch && <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="#666" style={styles.searchIcon} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search contacts..."
-          value={searchText}
-          onChangeText={setSearchText}
-          placeholderTextColor="#999"
-        />
-      </View>}
-
-      <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-        {/* Quick Actions */}
-        <View style={styles.quickActions}>
-          <Pressable style={styles.quickActionButton}>
-            <View style={[styles.quickActionIcon, { backgroundColor: '#E8F5E8' }]}>
-              <Feather name="phone" size={24} color="#4CAF50" />
-            </View>
-            <Text style={styles.quickActionText}>New Call</Text>
-          </Pressable>
-          
-          <Pressable style={styles.quickActionButton}>
-            <View style={[styles.quickActionIcon, { backgroundColor: '#E3F2FD' }]}>
-              <Ionicons name="videocam" size={24} color="#2196F3" />
-            </View>
-            <Text style={styles.quickActionText}>Video Call</Text>
-          </Pressable>
-          
-          <Pressable style={styles.quickActionButton}>
-            <View style={[styles.quickActionIcon, { backgroundColor: '#FFF3E0' }]}>
-              <Ionicons name="chatbubble" size={24} color="#FF9800" />
-            </View>
-            <Text style={styles.quickActionText}>New Chat</Text>
-          </Pressable>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}
+        contentContainerStyle={{ paddingBottom: 120 }} // Add padding to bottom
+      >
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Quick Stats</Text>
+          <View style={styles.statsContainer}>
+            <QuickStat title="Active Calls" value="0" icon="call" color="#4CAF50" onPress={() => router.push('/(tabs)/calls')} />
+            <QuickStat title="Unread" value="0" icon="chatbubbles" color="#FF9800" onPress={() => router.push('/(tabs)/chats')} />
+            <QuickStat title="Online Friends" value={contacts.length} icon="people" color="#007AFF" onPress={() => router.push('/(tabs)/contacts')} />
+          </View>
         </View>
 
-        {/* Recent Contacts */}
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recent</Text>
-            <Pressable>
-              <Text style={styles.seeAllText}>See all</Text>
-            </Pressable>
-          </View>
-          {recentContacts.map((contact) => (
-            <ContactItem key={contact.id} contact={contact} />
+          <Text style={styles.sectionTitle}>Smart Suggestions</Text>
+          {moodRecommendations.map((recommendation) => (
+            <MoodRecommendationItem
+                key={recommendation.id}
+                recommendation={recommendation}
+                onSendMessage={() => handleSendMessage(recommendation.contactId, recommendation.contact)}
+            />
           ))}
         </View>
 
-        {/* Recent Calls */}
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recent Calls</Text>
-            <Pressable>
-              <Text style={styles.seeAllText}>See all</Text>
-            </Pressable>
-          </View>
-          {recentCalls.map((call) => (
-            <CallItem key={call.id} call={call} />
-          ))}
+          <Text style={styles.sectionTitle}>Upcoming Calls</Text>
+          <Text style={styles.placeholderText}>No upcoming calls scheduled.</Text>
+        </View>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Birthday Alerts</Text>
+          <Text style={styles.placeholderText}>No birthdays today.</Text>
         </View>
       </ScrollView>
 
-      {/* Bottom Tab Placeholder */}
-      {/* <View style={styles.bottomTab}>
-        <Pressable style={[styles.tabItem, styles.activeTab]}>
-          <Ionicons name="home" size={24} color="#2196F3" />
-          <Text style={[styles.tabText, styles.activeTabText]}>Home</Text>
-        </Pressable>
-        <Pressable style={styles.tabItem}>
-          <Ionicons name="people" size={24} color="#666" />
-          <Text style={styles.tabText}>Contacts</Text>
-        </Pressable>
-        <Pressable style={styles.tabItem}>
-          <Ionicons name="call" size={24} color="#666" />
-          <Text style={styles.tabText}>Calls</Text>
-        </Pressable>
-        <Pressable style={styles.tabItem}>
-          <Ionicons name="chatbubbles" size={24} color="#666" />
-          <Text style={styles.tabText}>Chats</Text>
-        </Pressable>
-      </View> */}
+      {/* --- MOVED THE FAB CONTAINER HERE, OUTSIDE OF THE SCROLLVIEW --- */}
+      <View style={styles.fabContainer}>
+          <Pressable style={[styles.fab, styles.fabVideo]} onPress={() => alert("Start video call (TBD)")}>
+            <Ionicons name="videocam" size={24} color="#fff" />
+          </Pressable>
+          <Pressable style={[styles.fab, styles.fabCall]} onPress={() => alert("Start audio call (TBD)")}>
+            <Ionicons name="call" size={24} color="#fff" />
+          </Pressable>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
+  container: { flex: 1, backgroundColor: '#fff' },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 20, paddingVertical: 15,
   },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#2196F3',
-  },
-  headerActions: {
-    flexDirection: 'row',
-  },
-  headerButton: {
-    marginLeft: 15,
-  },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f8f9fa',
-    marginHorizontal: 20,
-    marginVertical: 15,
-    paddingHorizontal: 15,
-    borderRadius: 25,
-    height: 45,
-  },
-  searchIcon: {
-    marginRight: 10,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 16,
-    color: '#333',
-  },
-  scrollContainer: {
-    flex: 1,
-  },
-  quickActions: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingHorizontal: 20,
-    paddingVertical: 20,
-  },
-  quickActionButton: {
+  headerTitle: { fontSize: 28, fontWeight: 'bold' },
+  section: { paddingHorizontal: 20, marginTop: 20 },
+  sectionTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 15 },
+  statsContainer: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  statsCard: {
+    flex: 1, backgroundColor: '#f0f4f8', borderRadius: 12, padding: 15,
     alignItems: 'center',
   },
-  quickActionIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    justifyContent: 'center',
+  statsIcon: {
+    width: 40, height: 40, borderRadius: 20,
+    justifyContent: 'center', alignItems: 'center', marginBottom: 8,
+  },
+  statsValue: { fontSize: 20, fontWeight: 'bold', marginBottom: 4 },
+  statsTitle: { fontSize: 12, color: '#666', textAlign: 'center' },
+  placeholderText: {
+    padding: 20, backgroundColor: '#f0f4f8', borderRadius: 12,
+    textAlign: 'center', color: '#888'
+  },
+  // --- UPDATED STYLE FOR fabContainer ---
+  fabContainer: {
+    position: 'absolute', // This is the key to making it "float"
+    bottom: 40, // Position from the bottom of the screen
+    right: 20,   // Position from the right of the screen
     alignItems: 'center',
-    marginBottom: 8,
+    gap: 15,
   },
-  quickActionText: {
-    fontSize: 12,
-    color: '#666',
-    fontWeight: '500',
+  fab: {
+      width: 56, height: 56, borderRadius: 28,
+      justifyContent: 'center', alignItems: 'center',
+      elevation: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2},
+      shadowOpacity: 0.2, shadowRadius: 4
   },
-  section: {
-    paddingHorizontal: 20,
-    marginBottom: 20,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 15,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  seeAllText: {
-    fontSize: 14,
-    color: '#2196F3',
-    fontWeight: '500',
-  },
-  contactItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  contactInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  avatarContainer: {
-    position: 'relative',
-    marginRight: 15,
-  },
-  avatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  avatarText: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#2196F3',
-  },
-  statusIndicator: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    position: 'absolute',
-    bottom: 2,
-    right: 2,
-    borderWidth: 2,
-    borderColor: '#fff',
-  },
-  contactDetails: {
-    flex: 1,
-  },
-  contactName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 2,
-  },
-  contactStatus: {
-    fontSize: 14,
-    color: '#666',
-  },
-  contactActions: {
-    flexDirection: 'row',
-  },
-  actionButton: {
-    marginLeft: 15,
-    padding: 8,
-  },
-  callItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-  },
-  callInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  callIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#f8f9fa',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 15,
-  },
-  callDetails: {
-    flex: 1,
-  },
-  callName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 2,
-  },
-  missedCall: {
-    color: '#F44336',
-  },
-  callMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  callTime: {
-    fontSize: 14,
-    color: '#666',
-    marginLeft: 5,
-  },
-  callBackButton: {
-    padding: 8,
-  },
-  bottomTab: {
-    flexDirection: 'row',
-    backgroundColor: '#fff',
-    borderTopWidth: 1,
-    borderTopColor: '#f0f0f0',
-    paddingBottom: 20,
-    paddingTop: 10,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 5,
-  },
-  activeTab: {
-    // Active tab styling
-  },
-  tabText: {
-    fontSize: 12,
-    color: '#666',
-    marginTop: 2,
-  },
-  activeTabText: {
-    color: '#2196F3',
-    fontWeight: '600',
-  },
+  fabCall: { backgroundColor: '#007AFF' },
+  fabVideo: { backgroundColor: '#E91E63' },
 });
 
 export default HomeScreen;
