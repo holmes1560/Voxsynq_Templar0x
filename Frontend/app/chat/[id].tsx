@@ -9,6 +9,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useAuth } from '@/context/AuthContext';
 import { messageService } from '@/services/api';
 import { useWebSocket } from '@/services/useWebSocket';
+import StatusIndicator from '@/components/StatusIndicator';
 
 type ChatMessage = any;
 
@@ -117,11 +118,15 @@ const ChatDetailScreen = () => {
           <Ionicons name="chevron-back" size={24} color="#007AFF" />
         </Pressable>
         <View style={styles.headerMain}>
-            <View style={styles.headerAvatar}>
-                <Text style={styles.headerAvatarText}>{contactName ? contactName.charAt(0).toUpperCase() : '?'}</Text>
-            </View>
+         <View style={styles.headerAvatarContainer}>
+               <View style={styles.headerAvatar}>
+                 <Text style={styles.headerAvatarText}>{contactName ? contactName.charAt(0).toUpperCase() : '?'}</Text>
+               </View>
+               <StatusIndicator isOnline={true} />
+         </View>
             <View style={styles.headerTitleContainer}>
               <Text style={styles.headerTitle} numberOfLines={1}>{contactName || 'Chat'}</Text>
+              <Text style={styles.headerStatus}>Online</Text>
             </View>
         </View>
         <View style={styles.headerActions}>
@@ -184,7 +189,17 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
   backButton: { padding: 5 },
-  headerMain: { flexDirection: "row", alignItems: "center", flex: 1, marginLeft: 10 },
+  headerMain: {
+      flexDirection: "row",
+      alignItems: "center",
+      flex: 1,
+      marginLeft: 10
+  },
+  headerAvatarContainer: { // New container for positioning
+    width: 36,
+    height: 36,
+     marginRight: 10,
+  },
   headerAvatar: {
     width: 36, height: 36, borderRadius: 18, backgroundColor: "#eef5ff",
     justifyContent: "center", alignItems: "center", marginRight: 10,
@@ -192,6 +207,7 @@ const styles = StyleSheet.create({
   headerAvatarText: { fontSize: 18, color: "#007AFF", fontWeight: "bold" },
   headerTitleContainer: { flex: 1 },
   headerTitle: { fontSize: 17, fontWeight: "bold" },
+  headerStatus: { fontSize: 12, color: '#4CAF50' },
   headerActions: { flexDirection: "row", alignItems: "center" },
   headerIcon: { padding: 6, marginLeft: 10 },
 

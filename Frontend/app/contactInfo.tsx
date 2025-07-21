@@ -2,11 +2,11 @@ import React from 'react';
 import { View, Text, StyleSheet, SafeAreaView, Pressable } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import StatusIndicator from '@/components/StatusIndicator';
 
-// A reusable component for the action buttons
 const ActionButton = ({ icon, label, onPress }) => (
   <Pressable style={styles.actionButton} onPress={onPress}>
-    <Ionicons name={icon} size={24} color="#007AFF" />
+    <Ionicons name={icon as any} size={24} color="#007AFF" />
     <Text style={styles.actionLabel}>{label}</Text>
   </Pressable>
 );
@@ -22,35 +22,38 @@ const ContactInfoScreen = () => {
     createdAt?: string;
   };
 
-  // --- THIS IS THE CORRECTED FUNCTION ---
   const navigateToChat = () => {
-    // We navigate to the dynamic route `app/chat/[id].tsx`
-    // The `contactId` becomes the `[id]` part of the URL.
-    // The `contactName` is passed as an extra param for the header.
     router.push({
       pathname: `/chat/${contactId}`,
-      params: {
-        contactName: contactName
-      },
+      params: { contactName },
     });
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Configure the header for this screen. We make it transparent. */}
       <Stack.Screen
         options={{
-          title: '', // No title text
-          headerBackTitle: 'Contacts', // Text for the back button on iOS
+          title: '',
+          headerBackTitle: 'Contacts',
           headerTransparent: true,
-          headerTintColor: '#000', // Color of the back arrow
+          headerTintColor: '#000',
         }}
       />
 
       <View style={styles.profileContainer}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{contactName?.charAt(0).toUpperCase() || '?'}</Text>
+        {/* --- THIS IS THE CORRECTED JSX STRUCTURE --- */}
+        {/* The outer View handles the overall spacing. */}
+        <View style={styles.avatarWrapper}>
+          {/* The inner container is for positioning the dot. */}
+          <View style={styles.avatarContainer}>
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{contactName?.charAt(0).toUpperCase() || '?'}</Text>
+            </View>
+            {/* The StatusIndicator is now positioned relative to avatarContainer */}
+            <StatusIndicator isOnline={true} size="large" />
+          </View>
         </View>
+
         <Text style={styles.name}>{contactName}</Text>
         <Text style={styles.status}>Online</Text>
       </View>
@@ -81,80 +84,44 @@ const ContactInfoScreen = () => {
   );
 };
 
+// --- CORRECTED STYLES ---
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f0f4f8',
-  },
+  container: { flex: 1, backgroundColor: '#f0f4f8' },
   profileContainer: {
-    paddingTop: 100, // Adjusted for the header
-    alignItems: 'center',
-    paddingBottom: 30,
-    backgroundColor: '#fff',
+    paddingTop: 100, alignItems: 'center', paddingBottom: 30, backgroundColor: '#fff',
   },
-  avatar: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: '#e0e0e0',
-    justifyContent: 'center',
-    alignItems: 'center',
+  // New wrapper for spacing
+  avatarWrapper: {
     marginBottom: 15,
   },
-  avatarText: {
-    fontSize: 50,
-    fontWeight: 'bold',
-    color: '#666',
+  // This container is now ONLY for positioning the status dot
+  avatarContainer: {
+    width: 120,
+    height: 120,
+    position: 'relative',
   },
-  name: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#000',
+  avatar: {
+    width: 120, height: 120, borderRadius: 60, backgroundColor: '#e0e0e0',
+    justifyContent: 'center', alignItems: 'center',
   },
-  status: {
-    fontSize: 16,
-    color: '#4CAF50',
-    marginTop: 5,
-  },
+  avatarText: { fontSize: 50, fontWeight: 'bold', color: '#666' },
+  name: { fontSize: 28, fontWeight: 'bold', color: '#000' },
+  status: { fontSize: 16, color: '#4CAF50', marginTop: 5 },
   actionsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: 20,
-    backgroundColor: '#fff',
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#e5e5e5',
+    flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 20,
+    backgroundColor: '#fff', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#e5e5e5',
   },
-  actionButton: {
-    alignItems: 'center',
-  },
-  actionLabel: {
-    marginTop: 5,
-    fontSize: 14,
-    color: '#007AFF',
-  },
+  actionButton: { alignItems: 'center' },
+  actionLabel: { marginTop: 5, fontSize: 14, color: '#007AFF' },
   detailsContainer: {
-    marginTop: 20,
-    backgroundColor: '#fff',
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
+    marginTop: 20, backgroundColor: '#fff', borderTopWidth: 1, borderBottomWidth: 1,
     borderColor: '#e5e5e5',
   },
   detailItem: {
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
+    paddingHorizontal: 20, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: '#f0f0f0',
   },
-  detailLabel: {
-    fontSize: 14,
-    color: '#888',
-    marginBottom: 4,
-  },
-  detailValue: {
-    fontSize: 16,
-    color: '#000',
-  },
+  detailLabel: { fontSize: 14, color: '#888', marginBottom: 4 },
+  detailValue: { fontSize: 16, color: '#000' },
 });
 
 export default ContactInfoScreen;
