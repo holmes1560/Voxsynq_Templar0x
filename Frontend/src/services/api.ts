@@ -6,7 +6,7 @@ async function request(endpoint: string, method: 'POST' | 'GET' | 'PUT' | 'DELET
   // NEW: Get the token from secure storage
   const token = await SecureStore.getItemAsync('authToken');
 
-  const headers = {
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
 
@@ -59,4 +59,33 @@ export const userService = {
 export const messageService = {
    getChatHistory: (otherUserId: number) => request(`/messages/history/${otherUserId}`, 'GET'),
    getConversations: () => request('/messages/conversations', 'GET'),
+};
+
+// File upload service
+export const fileService = {
+  upload: async (uri: string) => {
+    const token = await SecureStore.getItemAsync('authToken');
+    const uriParts = uri.split('/');
+    const fileName = uriParts[uriParts.length - 1];
+    const formData = new FormData();
+    formData.append('file', {
+      uri,
+      name: fileName,
+      type: `image/${fileName.split('.').pop()}`,
+    } as any);
+    const response = await fetch('http://192.168.0.151:8080/api/files/upload', {
+      method: 'POST',
+      body: formData,
+      headers: {
+        'Authorization': `Bearer ${token}`,
+      },
+    });
+    if (!response.ok) {
+      const errorData = await response.json();
+      throw new Error(errorData.message || 'File upload failed.');
+    }
+    const responseData = await response.json();
+    // Return the static file URL for direct access
+    return `http://192.168.0.151:8080/uploads/${responseData.fileName}`;
+  }
 };

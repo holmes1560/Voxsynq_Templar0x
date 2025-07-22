@@ -1,17 +1,18 @@
 package com.skypeclone.backend.service;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
 import com.skypeclone.backend.dto.MessageDto;
 import com.skypeclone.backend.exception.ResourceNotFoundException;
 import com.skypeclone.backend.model.Message;
 import com.skypeclone.backend.model.User;
 import com.skypeclone.backend.repository.MessageRepository;
 import com.skypeclone.backend.repository.UserRepository;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 public class MessageService {
@@ -32,6 +33,7 @@ public class MessageService {
         message.setSender(sender);
         message.setRecipient(recipient);
         message.setContent(messageDto.getContent());
+        message.setImageUrl(messageDto.getImageUrl());
         message.setTimestamp(Instant.now());
 
         return messageRepository.save(message);
@@ -52,6 +54,7 @@ public class MessageService {
         dto.setRecipientId(message.getRecipient().getId());
         dto.setRecipientUsername(message.getRecipient().getUsername());
         dto.setContent(message.getContent());
+        dto.setImageUrl(message.getImageUrl());
         dto.setTimestamp(message.getTimestamp());
         return dto;
     }

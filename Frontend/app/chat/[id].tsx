@@ -1,15 +1,26 @@
-import React, { useState, useEffect, useCallback } from "react";
-import {
-  View, Text, StyleSheet, SafeAreaView, FlatList, TextInput,
-  Pressable, KeyboardAvoidingView, Platform, Alert, Image, ActivityIndicator
-} from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
-import { useAuth } from '@/context/AuthContext';
-import { messageService } from '@/services/api';
-import { useWebSocket } from '@/services/useWebSocket';
 import StatusIndicator from '@/components/StatusIndicator';
+import { useAuth } from '@/context/AuthContext';
+import { fileService, messageService } from '@/services/api';
+import { useWebSocket } from '@/services/useWebSocket';
+import { useActionSheet } from '@expo/react-native-action-sheet';
+import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+    ActivityIndicator,
+    Alert,
+    FlatList,
+    Image,
+    KeyboardAvoidingView, Platform,
+    Pressable,
+    SafeAreaView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View
+} from "react-native";
+import ImageViewing from 'react-native-image-viewing';
 
 type ChatMessage = any;
 
@@ -22,6 +33,11 @@ const ChatDetailScreen = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [inputText, setInputText] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
+
+  const { showActionSheetWithOptions } = useActionSheet();
+  const [visible, setIsVisible] = useState(false);
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
   const onMessageReceived = useCallback((newMessage: ChatMessage) => {
     setMessages(previousMessages => {
@@ -75,30 +91,102 @@ const ChatDetailScreen = () => {
   };
 
   const handleVoiceNote = () => Alert.alert("Feature Coming Soon", "Voice messaging is under development.");
-  const handleImageSelection = () => Alert.alert("Feature Coming Soon", "Image sharing is under development.");
+  const handleImageSelection = () => {
+    const options = ['Take Photo', 'Choose from Gallery', 'Cancel'];
+    const cancelButtonIndex = 2;
+    showActionSheetWithOptions(
+      {
+        options,
+        cancelButtonIndex,
+      },
+      async (buttonIndex) => {
+        if (!authData?.user) return;
+        if (buttonIndex === 0) {
+          // Take Photo
+          const { status } = await ImagePicker.requestCameraPermissionsAsync();
+          if (status !== 'granted') {
+            Alert.alert('Permission Denied', 'Camera permissions are required.');
+            return;
+          }
+          const result = await ImagePicker.launchCameraAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: true,
+            quality: 0.8,
+          });
+          if (!result.canceled && result.assets[0]) {
+            handleImageUpload(result.assets[0].uri);
+          }
+        } else if (buttonIndex === 1) {
+          // Choose from Gallery
+          const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+          if (status !== 'granted') {
+            Alert.alert('Permission Denied', 'Camera roll permissions are required.');
+            return;
+          }
+          const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            allowsEditing: true,
+            aspect: [4, 3],
+            quality: 0.8,
+          });
+          if (!result.canceled && result.assets[0]) {
+            handleImageUpload(result.assets[0].uri);
+          }
+        }
+      }
+    );
+  };
+
+  const handleImageUpload = async (selectedImageUri: string) => {
+    const optimisticMessage = {
+      id: `temp-img-${Date.now()}`,
+      imageUrl: selectedImageUri,
+      content: null,
+      senderId: Number(authData?.user?.id),
+      timestamp: new Date().toISOString(),
+    };
+    setMessages(prev => [optimisticMessage, ...prev]);
+    setIsUploading(true);
+    try {
+      const uploadedUrl = await fileService.upload(selectedImageUri);
+      sendWsMessage({
+        content: null,
+        imageUrl: uploadedUrl,
+        recipientId: contactId,
+        recipientUsername: contactName,
+      });
+    } catch (error: any) {
+      Alert.alert('Upload Failed', error.message);
+      setMessages(prev => prev.filter(msg => msg.id !== optimisticMessage.id));
+    } finally {
+      setIsUploading(false);
+    }
+  };
   const handleLongPress = (message: ChatMessage) => Alert.alert("Message Options", `Replying/deleting message (ID: ${message.id}) is coming soon.`);
 
   const renderMessage = ({ item: message }: { item: ChatMessage }) => {
     if (!authData?.user) return null;
     const isMyMessage = message.senderId === Number(authData.user.id);
-
     return (
-        <Pressable
-            onLongPress={() => handleLongPress(message)}
-            style={[ styles.messageBubble, isMyMessage ? styles.fromMe : styles.fromThem ]}
-        >
-            <Text style={ isMyMessage ? styles.myMessageText : styles.otherMessageText }>{message.content}</Text>
-
-            <View style={styles.messageTimeContainer}>
-                <Text style={[styles.messageTime, !isMyMessage && { color: '#888' }]}>
-                    {new Date(message.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit"})}
-                </Text>
-                {isMyMessage && (
-                  <Ionicons name="checkmark-done" size={14} color="#a0cfff" style={styles.readIcon}/>
-                )}
-            </View>
-
-        </Pressable>
+      <Pressable
+        onLongPress={() => handleLongPress(message)}
+        onPress={() => message.imageUrl ? (setSelectedImage(message.imageUrl), setIsVisible(true)) : null}
+        style={[ styles.messageBubble, isMyMessage ? styles.fromMe : styles.fromThem ]}
+      >
+        {message.imageUrl ? (
+          <Image source={{ uri: message.imageUrl }} style={{ width: 180, height: 180, borderRadius: 12, marginBottom: 6 }} />
+        ) : (
+          <Text style={ isMyMessage ? styles.myMessageText : styles.otherMessageText }>{message.content}</Text>
+        )}
+        <View style={styles.messageTimeContainer}>
+          <Text style={[styles.messageTime, !isMyMessage && { color: '#888' }]}> 
+            {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})}
+          </Text>
+          {isMyMessage && (
+            <Ionicons name="checkmark-done" size={14} color="#a0cfff" style={styles.readIcon}/>
+          )}
+        </View>
+      </Pressable>
     );
   };
 
@@ -111,72 +199,83 @@ const ChatDetailScreen = () => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="chevron-back" size={24} color="#007AFF" />
-        </Pressable>
-        <View style={styles.headerMain}>
-         <View style={styles.headerAvatarContainer}>
-               <View style={styles.headerAvatar}>
-                 <Text style={styles.headerAvatarText}>{contactName ? contactName.charAt(0).toUpperCase() : '?'}</Text>
-               </View>
-               <StatusIndicator isOnline={true} />
-         </View>
-            <View style={styles.headerTitleContainer}>
-              <Text style={styles.headerTitle} numberOfLines={1}>{contactName || 'Chat'}</Text>
-              <Text style={styles.headerStatus}>Online</Text>
-            </View>
-        </View>
-        <View style={styles.headerActions}>
-          <Pressable style={styles.headerIcon}>
-            <Ionicons name="videocam" size={24} color="#007AFF" />
+    <>
+      <SafeAreaView style={styles.container}>
+        {/* Header */}
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} style={styles.backButton}>
+            <Ionicons name="chevron-back" size={24} color="#007AFF" />
           </Pressable>
-          <Pressable style={styles.headerIcon}>
-            <Ionicons name="call" size={24} color="#007AFF" />
-          </Pressable>
-        </View>
-      </View>
-
-      {/* Message List */}
-      <FlatList
-        data={messages}
-        renderItem={renderMessage}
-        keyExtractor={(item) => item.id.toString()}
-        style={styles.messagesListStyle}
-        contentContainerStyle={styles.messagesContainer}
-        inverted
-      />
-
-      {/* Input Toolbar */}
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
-      >
-        <View style={styles.inputContainer}>
-          <Pressable style={styles.inputIcon} onPress={handleVoiceNote}>
-            <Ionicons name={"mic"} size={24} color="#007AFF" />
-          </Pressable>
-          <Pressable style={styles.inputIcon} onPress={handleImageSelection}>
-            <Ionicons name="camera" size={24} color="#007AFF" />
-          </Pressable>
-          <TextInput
-            style={styles.input}
-            value={inputText}
-            onChangeText={setInputText}
-            placeholder="Type a message..."
-            placeholderTextColor="#999"
-            multiline
-          />
-          {inputText.trim().length > 0 && (
-            <Pressable style={styles.sendButton} onPress={sendMessage}>
-              <Ionicons name="send" size={20} color="#fff" />
+          <View style={styles.headerMain}>
+           <View style={styles.headerAvatarContainer}>
+                 <View style={styles.headerAvatar}>
+                   <Text style={styles.headerAvatarText}>{contactName ? contactName.charAt(0).toUpperCase() : '?'}</Text>
+                 </View>
+                 <StatusIndicator isOnline={true} />
+           </View>
+              <View style={styles.headerTitleContainer}>
+                <Text style={styles.headerTitle} numberOfLines={1}>{contactName || 'Chat'}</Text>
+                <Text style={styles.headerStatus}>Online</Text>
+              </View>
+          </View>
+          <View style={styles.headerActions}>
+            <Pressable style={styles.headerIcon}>
+              <Ionicons name="videocam" size={24} color="#007AFF" />
             </Pressable>
-          )}
+            <Pressable style={styles.headerIcon}>
+              <Ionicons name="call" size={24} color="#007AFF" />
+            </Pressable>
+          </View>
         </View>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+
+        {/* Message List */}
+        <FlatList
+          data={messages}
+          renderItem={renderMessage}
+          keyExtractor={(item) => item.id.toString()}
+          style={styles.messagesListStyle}
+          contentContainerStyle={styles.messagesContainer}
+          inverted
+        />
+
+        {/* Input Toolbar */}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+        >
+          <View style={styles.inputContainer}>
+            <Pressable style={styles.inputIcon} onPress={handleVoiceNote}>
+              <Ionicons name={"mic"} size={24} color="#007AFF" />
+            </Pressable>
+            <Pressable style={styles.inputIcon} onPress={handleImageSelection}>
+              <Ionicons name="camera" size={24} color="#007AFF" />
+            </Pressable>
+            <TextInput
+              style={styles.input}
+              value={inputText}
+              onChangeText={setInputText}
+              placeholder="Type a message..."
+              placeholderTextColor="#999"
+              multiline
+            />
+            {inputText.trim().length > 0 && (
+              <Pressable style={styles.sendButton} onPress={sendMessage}>
+                <Ionicons name="send" size={20} color="#fff" />
+              </Pressable>
+            )}
+            {isUploading && (
+              <ActivityIndicator style={{ marginLeft: 10 }} color="#007AFF" />
+            )}
+          </View>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+      <ImageViewing
+        images={selectedImage ? [{ uri: selectedImage }] : []}
+        imageIndex={0}
+        visible={visible}
+        onRequestClose={() => setIsVisible(false)}
+      />
+    </>
   );
 };
 

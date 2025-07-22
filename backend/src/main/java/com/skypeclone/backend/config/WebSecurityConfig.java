@@ -80,14 +80,8 @@ public class WebSecurityConfig {
                 .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // Rule 1: Allow all requests to authentication and WebSocket endpoints without security.
-                        .requestMatchers("/api/auth/**", "/ws/**").permitAll()
-
-                        // Rule 2: Require authentication for ALL other requests under /api/.
-                        // This is simpler and covers /api/users, /api/messages/history/*, /api/messages/conversations etc.
+                        .requestMatchers("/api/auth/**", "/ws/**", "/uploads/**").permitAll()
                         .requestMatchers("/api/**").authenticated()
-
-                        // Rule 3: For anything else not covered (unlikely in our app), deny it.
                         .anyRequest().denyAll()
                 );
 

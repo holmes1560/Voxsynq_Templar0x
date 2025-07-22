@@ -1,14 +1,15 @@
 import { useRouter } from "expo-router";
+import * as SecureStore from 'expo-secure-store';
 import React, { useRef, useState } from "react";
 import {
-  Animated,
-  Dimensions,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  ViewToken
+    Animated,
+    Dimensions,
+    FlatList,
+    Pressable,
+    StyleSheet,
+    Text,
+    View,
+    ViewToken
 } from "react-native";
 import OnboardingContent from "../../components/OnboardingContent";
 
@@ -51,15 +52,17 @@ const Onboarding = () => {
   const scrollX = useRef(new Animated.Value(0)).current;
   const flatListRef = useRef<FlatList<OnboardingItem>>(null);
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (currentIndex < onboardingData.length - 1) {
       flatListRef.current?.scrollToIndex({ index: currentIndex + 1 });
     } else {
+      await SecureStore.setItemAsync('hasSeenOnboarding', 'true');
       router.replace("/welcome");
     }
   };
 
-  const handleSkip = () => {
+  const handleSkip = async () => {
+    await SecureStore.setItemAsync('hasSeenOnboarding', 'true');
     router.replace("/welcome");
   };
 
@@ -69,6 +72,8 @@ const Onboarding = () => {
       setCurrentIndex(idx);
     }
   });
+
+  console.log('Onboarding component rendered');
 
   return (
     <View style={styles.container}>
@@ -116,7 +121,8 @@ const Onboarding = () => {
             setCurrentIndex(idx);
             // If user swipes past the last screen, navigate to welcome
             if (idx === onboardingData.length - 1 && viewableItems.length > 0 && viewableItems[0].isViewable) {
-              setTimeout(() => {
+              setTimeout(async () => {
+                await SecureStore.setItemAsync('hasSeenOnboarding', 'true');
                 router.replace("/welcome");
               }, 500); // slight delay for smooth transition
             }

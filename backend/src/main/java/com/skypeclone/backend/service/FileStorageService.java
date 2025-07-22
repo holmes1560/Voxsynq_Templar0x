@@ -1,9 +1,5 @@
 package com.skypeclone.backend.service;
 
-import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
-import org.springframework.web.multipart.MultipartFile;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,13 +7,17 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.UUID;
 
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
+
 @Service
 public class FileStorageService {
 
     private final Path fileStorageLocation;
 
     // The directory where uploaded files will be stored.
-    private final String UPLOAD_DIR = "uploads";
+    private final String UPLOAD_DIR = "backend/uploads";
 
     public FileStorageService() {
         // Create the directory for uploads if it doesn't exist.

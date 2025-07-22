@@ -1,7 +1,10 @@
-import React, { useEffect } from 'react';
-import { Stack, useRouter, useSegments, useRootNavigationState } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider, useAuth } from '@/context/AuthContext'; // Make sure this path is correct!
+import { ActionSheetProvider } from '@expo/react-native-action-sheet';
+import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
+import * as SplashScreen from 'expo-splash-screen';
+import React, { useEffect } from 'react';
+import Onboarding from './(auth)/Onboarding';
 
 // Keep the splash screen visible while we figure out if the user is logged in
 SplashScreen.preventAutoHideAsync();
@@ -11,30 +14,59 @@ const InitialLayout = () => {
   const segments = useSegments();
   const router = useRouter();
   const navigationState = useRootNavigationState();
+  const [showSplash, setShowSplash] = React.useState<boolean | null>(null);
+  const [showOnboarding, setShowOnboarding] = React.useState<boolean | null>(null);
 
   useEffect(() => {
+    // Check if this is the first launch
+    const checkFirstLaunch = async () => {
+      const hasLaunched = await SecureStore.getItemAsync('hasLaunched');
+      if (!hasLaunched) {
+        setShowSplash(true);
+        // Set the flag so next time splash won't show
+        await SecureStore.setItemAsync('hasLaunched', 'true');
+        // Show splash for 2 seconds, then hide
+        setTimeout(() => setShowSplash(false), 2000);
+      } else {
+        setShowSplash(false);
+      }
+    };
+    checkFirstLaunch();
+  }, []);
+
+  useEffect(() => {
+    // Check if onboarding has been seen
+    const checkOnboarding = async () => {
+      const seen = await SecureStore.getItemAsync('hasSeenOnboarding');
+      console.log('Read hasSeenOnboarding:', seen);
+      setShowOnboarding(seen !== 'true');
+    };
+    checkOnboarding();
+  }, []);
+
+  useEffect(() => {
+    if (showSplash === null || showOnboarding === null) return; // Wait for both checks
     // Wait until both the auth state is loaded AND the router is ready
-    if (loading || !navigationState?.key) return;
+    if (loading || !navigationState?.key || showSplash || showOnboarding) return;
 
     // Check if the user is currently inside the main app (any route not in the '(auth)' group)
     const inApp = segments[0] !== '(auth)';
 
     if (authData && !inApp) {
-      // User is authenticated but not in the main app, so navigate them in.
       router.replace('/(tabs)/chats');
     } else if (!authData && inApp) {
-      // User is not authenticated but somehow in the main app, send them to login.
       router.replace('/(auth)/login');
     }
 
-    // Now that we've decided where to go, we can hide the splash screen.
     SplashScreen.hideAsync();
+  }, [loading, authData, segments, navigationState?.key, router, showSplash, showOnboarding]);
 
-  }, [loading, authData, segments, navigationState?.key, router]);
-
-  // While loading or waiting for the router, render nothing. The splash screen handles it.
-  if (loading || !navigationState?.key) {
+  if (showSplash === null || showOnboarding === null || loading || !navigationState?.key || showSplash) {
+    // Show the splash screen (native or a custom fallback if needed)
     return null;
+  }
+  if (showOnboarding) {
+    return <Onboarding />;
   }
 
   return (
@@ -56,8 +88,10 @@ const InitialLayout = () => {
 // It wraps EVERYTHING in the AuthProvider so all screens can access the auth state.
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <InitialLayout />
-    </AuthProvider>
+    <ActionSheetProvider>
+      <AuthProvider>
+        <InitialLayout />
+      </AuthProvider>
+    </ActionSheetProvider>
   );
 }

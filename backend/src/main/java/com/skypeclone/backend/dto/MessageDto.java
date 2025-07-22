@@ -1,7 +1,8 @@
 package com.skypeclone.backend.dto;
 
-import lombok.Data;
 import java.time.Instant;
+
+import lombok.Data;
 
 @Data
 public class MessageDto {
@@ -11,5 +12,6 @@ public class MessageDto {
     private Long recipientId;
     private String recipientUsername;
     private String content;
+    private String imageUrl;
     private Instant timestamp;
 }

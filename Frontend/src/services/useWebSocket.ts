@@ -19,7 +19,7 @@ export const useWebSocket = (onMessageReceived: (message: any) => void) => {
     const client = new Client({
       brokerURL: WEBSOCKET_URL,
       webSocketFactory: () => new SockJS(WEBSOCKET_URL),
-      debug: (str) => { console.log('STOMP: ' + str); },
+      // debug: (str) => { console.log('STOMP: ' + str); },
       reconnectDelay: 5000,
     });
 

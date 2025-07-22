@@ -48,6 +48,8 @@ services:
       # Other environment variables like JWT secret can be set here too for better security
       # APP_JWT_SECRET: YourSuperSecretJWTKeyForSkypeCloneAppFromDockerCompose
     restart: on-failure # Restart the container if it fails
+    volumes:
+      - /c/Users/Templar_0x/projects/voxsynq-app/backend/uploads:/uploads
 
 volumes:
   postgres_data:

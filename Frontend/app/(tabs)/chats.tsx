@@ -1,12 +1,22 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import {
-  View, Text, StyleSheet, SafeAreaView, FlatList, Pressable, Image, Modal,
-  Animated, ActivityIndicator, TextInput, Alert
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { messageService } from '@/services/api';
+import { useWebSocket } from '@/services/useWebSocket';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+    ActivityIndicator,
+    Alert,
+    Animated,
+    FlatList,
+    Modal,
+    Pressable,
+    SafeAreaView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View
+} from 'react-native';
 
 // This component can be extracted to its own file later if needed
 // It highlights the search text within a larger string.
@@ -60,7 +70,6 @@ const ChatsListScreen = () => {
         const convos = await messageService.getConversations();
         setConversations(convos);
       } catch (error) {
-        console.error("Failed to fetch conversations", error);
         Alert.alert("Error", "Could not load your conversations.");
       } finally {
         setLoading(false);
@@ -68,6 +77,22 @@ const ChatsListScreen = () => {
     };
     fetchConversations();
   }, [authData]); // Refreshes if the user logs in/out
+
+  // Add WebSocket for real-time updates
+  const onMessageReceived = React.useCallback((newMessage) => {
+    // Always fetch the latest conversations for consistency
+    const fetchConversations = async () => {
+      if (!authData) return;
+      try {
+        const convos = await messageService.getConversations();
+        setConversations(convos);
+      } catch (error) {
+        // Optionally handle error
+      }
+    };
+    fetchConversations();
+  }, [authData]);
+  useWebSocket(onMessageReceived);
 
   // --- UI LOGIC & ANIMATIONS: Kept from the new version ---
   useEffect(() => {
@@ -145,6 +170,18 @@ const ChatsListScreen = () => {
 
     const isSelected = selectedChats.has(item.id);
 
+    // Determine the preview text for the last message
+    let previewText = '';
+    if (item.content && item.content.trim() !== '') {
+      previewText = item.content;
+    } else if (item.imageUrl) {
+      previewText = '[Photo]';
+    } else if (item.audioUrl) {
+      previewText = '[Audio]';
+    } else {
+      previewText = '';
+    }
+
     return (
       <Pressable
         style={[styles.chatItem, isSelected && styles.chatItemSelectionMode]}
@@ -177,7 +214,7 @@ const ChatsListScreen = () => {
             <Text style={styles.chatTime}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
           </View>
           <View style={styles.chatFooter}>
-            <Text style={styles.lastMessage} numberOfLines={1}><HighlightedText text={item.content} highlight={searchText} /></Text>
+            <Text style={styles.lastMessage} numberOfLines={1}><HighlightedText text={previewText} highlight={searchText} /></Text>
             {/* TODO: Add unread count logic later */}
           </View>
         </View>
