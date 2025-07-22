@@ -34,6 +34,7 @@ public class MessageService {
         message.setRecipient(recipient);
         message.setContent(messageDto.getContent());
         message.setImageUrl(messageDto.getImageUrl());
+        message.setAudioUrl(messageDto.getAudioUrl());
         message.setTimestamp(Instant.now());
 
         return messageRepository.save(message);
@@ -55,6 +56,7 @@ public class MessageService {
         dto.setRecipientUsername(message.getRecipient().getUsername());
         dto.setContent(message.getContent());
         dto.setImageUrl(message.getImageUrl());
+        dto.setAudioUrl(message.getAudioUrl());
         dto.setTimestamp(message.getTimestamp());
         return dto;
     }

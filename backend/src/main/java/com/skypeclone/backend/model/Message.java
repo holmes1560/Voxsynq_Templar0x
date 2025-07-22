@@ -37,6 +37,9 @@ public class Message {
     @Column(name = "image_url", columnDefinition = "TEXT", nullable = true)
     private String imageUrl;
 
+    @Column(name = "audio_url", columnDefinition = "TEXT", nullable = true)
+    private String audioUrl;
+
     @Column(nullable = false)
     private Instant timestamp;
 

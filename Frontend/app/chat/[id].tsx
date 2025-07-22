@@ -1,24 +1,28 @@
+import AudioPreviewBar from '@/components/audio/AudioPreviewBar';
+import AudioRecorderBar from '@/components/audio/AudioRecorderBar';
 import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { fileService, messageService } from '@/services/api';
 import { useWebSocket } from '@/services/useWebSocket';
 import { useActionSheet } from '@expo/react-native-action-sheet';
 import { Ionicons } from "@expo/vector-icons";
+import { Audio } from 'expo-av';
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    FlatList,
-    Image,
-    KeyboardAvoidingView, Platform,
-    Pressable,
-    SafeAreaView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
 } from "react-native";
 import ImageViewing from 'react-native-image-viewing';
 
@@ -35,9 +39,223 @@ const ChatDetailScreen = () => {
   const [inputText, setInputText] = useState("");
   const [isUploading, setIsUploading] = useState(false);
 
+  // Audio player state
+  const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
+  const [soundObj, setSoundObj] = useState<Audio.Sound | null>(null);
+  const [audioStatus, setAudioStatus] = useState<any>(null);
+  const [audioDurations, setAudioDurations] = useState<{ [id: string]: number }>({});
+
+  // Audio recording state
+  const [isRecording, setIsRecording] = useState(false);
+  // No lock/cancel state needed
+  const [recording, setRecording] = useState<Audio.Recording | null>(null);
+  const [recordedUri, setRecordedUri] = useState<string | null>(null);
+  const [recordingDuration, setRecordingDuration] = useState(0);
+  const [recordingTimer, setRecordingTimer] = useState<NodeJS.Timeout | null>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [isPlayingPreview, setIsPlayingPreview] = useState(false);
+  const [previewSound, setPreviewSound] = useState<Audio.Sound | null>(null);
+  const [previewStatus, setPreviewStatus] = useState<any>(null);
+
   const { showActionSheetWithOptions } = useActionSheet();
   const [visible, setIsVisible] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+
+  // Cleanup sound on unmount
+  useEffect(() => {
+    return () => {
+      if (soundObj) {
+        soundObj.unloadAsync();
+      }
+    };
+  }, [soundObj]);
+
+  // Play or pause audio
+  const handleAudioPress = async (audioUrl: string, messageId: string) => {
+    // If already playing this audio, pause it
+    if (playingAudioId === messageId && soundObj && audioStatus?.isPlaying) {
+      await soundObj.pauseAsync();
+      setAudioStatus({ ...audioStatus, isPlaying: false });
+      return;
+    }
+    // If playing another audio, stop it
+    if (soundObj) {
+      await soundObj.unloadAsync();
+      setSoundObj(null);
+      setPlayingAudioId(null);
+      setAudioStatus(null);
+    }
+    // Load and play new audio
+    const { sound } = await Audio.Sound.createAsync(
+      { uri: audioUrl },
+      { shouldPlay: true },
+      (status: any) => {
+        setAudioStatus(status);
+        if (status.isLoaded && typeof status.durationMillis === 'number' && !audioDurations[messageId]) {
+          setAudioDurations((prev) => ({ ...prev, [messageId]: status.durationMillis || 0 }));
+        }
+        if ('didJustFinish' in status && status.didJustFinish) {
+          setPlayingAudioId(null);
+          setSoundObj(null);
+          setAudioStatus(null);
+        }
+      }
+    );
+    setSoundObj(sound);
+    setPlayingAudioId(messageId);
+  };
+
+  // Start or stop recording (toggle)
+  const handleMicPress = async () => {
+    if (isRecording) {
+      // Stop recording
+      await stopRecording(false);
+    } else {
+      // Start recording
+      try {
+        await Audio.requestPermissionsAsync();
+        await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+        const rec = new Audio.Recording();
+        await rec.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+        await rec.startAsync();
+        setRecording(rec);
+        setIsRecording(true);
+        setRecordingDuration(0);
+        setRecordedUri(null);
+        setIsPreviewing(false);
+        setIsPlayingPreview(false);
+        setPreviewSound(null);
+        setPreviewStatus(null);
+        // Timer
+        const timer = setInterval(async () => {
+          const status = await rec.getStatusAsync();
+          if (status.isRecording) {
+            setRecordingDuration(status.durationMillis);
+          }
+        }, 200);
+        setRecordingTimer(timer as NodeJS.Timeout);
+      } catch (e) {
+        console.log('Recording error:', e);
+        Alert.alert('Recording Error', 'Could not start audio recording.');
+        setIsRecording(false);
+      }
+    }
+  };
+
+  // Stop recording
+  const stopRecording = async (canceled: boolean) => {
+    if (recording) {
+      try {
+        await recording.stopAndUnloadAsync();
+        const uri = recording.getURI();
+        setRecording(null);
+        setIsRecording(false);
+        if (recordingTimer) clearInterval(recordingTimer);
+        setRecordingTimer(null);
+        setRecordingDuration(0);
+        if (!canceled && uri) {
+          setRecordedUri(uri);
+          setIsPreviewing(true);
+        } else {
+          setRecordedUri(null);
+          setIsPreviewing(false);
+        }
+      } catch (e) {
+        setRecording(null);
+        setIsRecording(false);
+        setRecordedUri(null);
+        setIsPreviewing(false);
+      }
+    } else {
+      // If not currently recording, ensure preview is not shown
+      setIsRecording(false);
+      setIsPreviewing(false);
+    }
+  };
+
+  // Lock recording: stop pan responder, keep recording until user taps stop/send
+  useEffect(() => {
+    if (isRecording) {
+      if (recordingTimer) clearInterval(recordingTimer);
+      // Timer continues
+      const timer = setInterval(async () => {
+        if (recording) {
+          const status = await recording.getStatusAsync();
+          if (status.isRecording) {
+            setRecordingDuration(status.durationMillis);
+          }
+        }
+      }, 200);
+      setRecordingTimer(timer);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRecording]);
+
+  // Cancel recording
+  const cancelRecording = () => {
+    stopRecording(true);
+  };
+
+  // Play preview
+  const playPreview = async () => {
+    if (!recordedUri) return;
+    if (previewSound) {
+      await previewSound.unloadAsync();
+      setPreviewSound(null);
+      setIsPlayingPreview(false);
+      setPreviewStatus(null);
+    }
+    const { sound } = await Audio.Sound.createAsync(
+      { uri: recordedUri },
+      { shouldPlay: true },
+      (status: any) => {
+        setPreviewStatus(status);
+        if ('didJustFinish' in status && status.didJustFinish) {
+          setIsPlayingPreview(false);
+        }
+      }
+    );
+    setPreviewSound(sound);
+    setIsPlayingPreview(true);
+  };
+
+  // Stop preview
+  const stopPreview = async () => {
+    if (previewSound) {
+      await previewSound.pauseAsync();
+      setIsPlayingPreview(false);
+    }
+  };
+
+  // Send audio
+  const sendAudio = async () => {
+    if (!recordedUri) return;
+    setIsUploading(true);
+    try {
+      const uploadedUrl = await fileService.upload(recordedUri);
+      sendWsMessage({
+        content: null,
+        audioUrl: uploadedUrl,
+        recipientId: contactId,
+        recipientUsername: contactName,
+      });
+      setIsPreviewing(false);
+      setRecordedUri(null);
+    } catch (e) {
+      Alert.alert('Upload Failed', 'Could not upload audio.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  // Format milliseconds to mm:ss
+  const formatMillis = (ms?: number) => {
+    if (!ms) return '0:00';
+    const totalSec = Math.floor(ms / 1000);
+    const min = Math.floor(totalSec / 60);
+    const sec = totalSec % 60;
+    return `${min}:${sec.toString().padStart(2, '0')}`;
+  };
 
   const onMessageReceived = useCallback((newMessage: ChatMessage) => {
     setMessages(previousMessages => {
@@ -61,8 +279,8 @@ const ChatDetailScreen = () => {
     if (contactId && authData) {
       setLoadingHistory(true);
       messageService.getChatHistory(Number(contactId))
-        .then(history => { setMessages(history.reverse()); })
-        .catch(err => console.error("Failed to fetch history:", err))
+        .then((history: any) => { setMessages(history.reverse()); })
+        .catch((err: any) => console.error("Failed to fetch history:", err))
         .finally(() => setLoadingHistory(false));
     }
   }, [contactId, authData]);
@@ -167,25 +385,47 @@ const ChatDetailScreen = () => {
   const renderMessage = ({ item: message }: { item: ChatMessage }) => {
     if (!authData?.user) return null;
     const isMyMessage = message.senderId === Number(authData.user.id);
+    const isAudio = !!message.audioUrl;
     return (
       <Pressable
         onLongPress={() => handleLongPress(message)}
         onPress={() => message.imageUrl ? (setSelectedImage(message.imageUrl), setIsVisible(true)) : null}
-        style={[ styles.messageBubble, isMyMessage ? styles.fromMe : styles.fromThem ]}
+        style={[ styles.messageBubble, isMyMessage ? styles.fromMe : styles.fromThem, isAudio && styles.audioBubble ]}
       >
         {message.imageUrl ? (
           <Image source={{ uri: message.imageUrl }} style={{ width: 180, height: 180, borderRadius: 12, marginBottom: 6 }} />
+        ) : isAudio ? (
+          <View style={styles.audioContent}>
+            <Pressable onPress={() => handleAudioPress(message.audioUrl, message.id)} style={styles.audioPlayButton}>
+              <Ionicons name={playingAudioId === message.id && audioStatus?.isPlaying ? 'pause' : 'play'} size={24} color="#2196F3" />
+            </Pressable>
+            <Text style={styles.audioTimer}>
+              {playingAudioId === message.id && audioStatus?.positionMillis
+                ? formatMillis(audioStatus.positionMillis)
+                : formatMillis(audioDurations[message.id] || message.durationMillis || 0)}
+            </Text>
+            {/* Add waveform here later */}
+            <View style={{ flex: 1 }} />
+            <Text style={styles.messageTime}>
+              {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})}
+            </Text>
+            {isMyMessage && (
+              <Ionicons name="checkmark-done" size={16} color="#a0cfff" style={{ marginLeft: 4 }} />
+            )}
+          </View>
         ) : (
           <Text style={ isMyMessage ? styles.myMessageText : styles.otherMessageText }>{message.content}</Text>
         )}
-        <View style={styles.messageTimeContainer}>
-          <Text style={[styles.messageTime, !isMyMessage && { color: '#888' }]}> 
-            {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})}
-          </Text>
-          {isMyMessage && (
-            <Ionicons name="checkmark-done" size={14} color="#a0cfff" style={styles.readIcon}/>
-          )}
-        </View>
+        {!isAudio && (
+          <View style={styles.messageTimeContainer}>
+            <Text style={[styles.messageTime, !isMyMessage && { color: '#888' }]}> 
+              {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})}
+            </Text>
+            {isMyMessage && (
+              <Ionicons name="checkmark-done" size={14} color="#a0cfff" style={styles.readIcon}/>
+            )}
+          </View>
+        )}
       </Pressable>
     );
   };
@@ -244,27 +484,50 @@ const ChatDetailScreen = () => {
           keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
         >
           <View style={styles.inputContainer}>
-            <Pressable style={styles.inputIcon} onPress={handleVoiceNote}>
-              <Ionicons name={"mic"} size={24} color="#007AFF" />
-            </Pressable>
-            <Pressable style={styles.inputIcon} onPress={handleImageSelection}>
-              <Ionicons name="camera" size={24} color="#007AFF" />
-            </Pressable>
-            <TextInput
-              style={styles.input}
-              value={inputText}
-              onChangeText={setInputText}
-              placeholder="Type a message..."
-              placeholderTextColor="#999"
-              multiline
-            />
-            {inputText.trim().length > 0 && (
-              <Pressable style={styles.sendButton} onPress={sendMessage}>
-                <Ionicons name="send" size={20} color="#fff" />
-              </Pressable>
-            )}
-            {isUploading && (
-              <ActivityIndicator style={{ marginLeft: 10 }} color="#007AFF" />
+            {isPreviewing ? (
+              <AudioPreviewBar
+                duration={previewStatus?.durationMillis || 0}
+                isPlaying={isPlayingPreview}
+                onPlayPause={isPlayingPreview ? stopPreview : playPreview}
+                onSend={sendAudio}
+                onCancel={cancelRecording}
+                isUploading={isUploading}
+              />
+            ) : isRecording ? (
+              <AudioRecorderBar
+                duration={recordingDuration}
+                onStop={() => handleMicPress()}
+                onCancel={cancelRecording}
+                isUploading={isUploading}
+              />
+            ) : (
+              <>
+                <Pressable
+                  style={styles.inputIcon}
+                  onPress={handleMicPress}
+                >
+                  <Ionicons name={isRecording ? 'mic' : 'mic-outline'} size={24} color="#007AFF" />
+                </Pressable>
+                <Pressable style={styles.inputIcon} onPress={handleImageSelection}>
+                  <Ionicons name="camera" size={24} color="#007AFF" />
+                </Pressable>
+                <TextInput
+                  style={styles.input}
+                  value={inputText}
+                  onChangeText={setInputText}
+                  placeholder="Type a message..."
+                  placeholderTextColor="#999"
+                  multiline
+                />
+                {inputText.trim().length > 0 && (
+                  <Pressable style={styles.sendButton} onPress={sendMessage}>
+                    <Ionicons name="send" size={20} color="#fff" />
+                  </Pressable>
+                )}
+                {isUploading && (
+                  <ActivityIndicator style={{ marginLeft: 10 }} color="#007AFF" />
+                )}
+              </>
             )}
           </View>
         </KeyboardAvoidingView>
@@ -357,6 +620,45 @@ const styles = StyleSheet.create({
   sendButton: {
     marginLeft: 10, backgroundColor: "#007AFF", borderRadius: 20,
     width: 40, height: 40, justifyContent: "center", alignItems: "center",
+  },
+  audioBubble: {
+    backgroundColor: '#eaf4ff',
+    borderRadius: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    marginBottom: 10,
+    minWidth: 120,
+    maxWidth: '80%',
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  audioContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  audioPlayButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: '#2196F3',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    marginRight: 10,
+  },
+  audioTimer: {
+    fontSize: 16,
+    color: '#2196F3',
+    fontWeight: 'bold',
+    minWidth: 40,
+    textAlign: 'center',
+    marginRight: 10,
   },
 });
 

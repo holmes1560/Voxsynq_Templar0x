@@ -13,5 +13,6 @@ public class MessageDto {
     private String recipientUsername;
     private String content;
     private String imageUrl;
+    private String audioUrl;
     private Instant timestamp;
 }
