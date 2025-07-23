@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, SectionList, SafeAreaView, ActivityIndicator, Pressable, TextInput } from 'react-native';
+import { useAuth } from '@/context/AuthContext';
+import { useCallSignal } from '@/context/CallSignalContext';
+import { callService, userService } from '@/services/api';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useAuth } from '@/context/AuthContext';
-import { userService } from '@/services/api';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, SafeAreaView, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 
 const ContactItem = ({ item, router }) => {
   const contact = item;
@@ -20,7 +21,31 @@ const ContactItem = ({ item, router }) => {
     });
   };
 
-  const onVoiceCall = () => alert(`Starting voice call with ${contact.username}...`);
+  const { authData } = useAuth();
+  const { sendCallSignal } = useCallSignal();
+
+  const onVoiceCall = async () => {
+    try {
+      const startedCall = await callService.startCall(authData.user.id, contact.id, 'VOICE');
+      sendCallSignal({
+        type: 'CALL_OFFER',
+        fromUserId: authData.user.id,
+        toUserId: contact.id,
+        callId: startedCall.id,
+        fromUserName: authData.user.username,
+      });
+      router.push({
+        pathname: '/call-background',
+        params: {
+          name: contact.username,
+          avatar: contact.avatarUrl || '',
+          callId: startedCall.id,
+        },
+      });
+    } catch (e) {
+      alert('Failed to start call');
+    }
+  };
   const onVideoCall = () => alert(`Starting video call with ${contact.username}...`);
 
   return (

@@ -2,8 +2,8 @@ import AudioPreviewBar from '@/components/audio/AudioPreviewBar';
 import AudioRecorderBar from '@/components/audio/AudioRecorderBar';
 import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
-import { fileService, messageService } from '@/services/api';
-import { useWebSocket } from '@/services/useWebSocket';
+import { useCallSignal } from '@/context/CallSignalContext';
+import { callService, fileService, messageService } from '@/services/api';
 import { useActionSheet } from '@expo/react-native-action-sheet';
 import { Ionicons } from "@expo/vector-icons";
 import { Audio } from 'expo-av';
@@ -60,6 +60,8 @@ const ChatDetailScreen = () => {
   const { showActionSheetWithOptions } = useActionSheet();
   const [visible, setIsVisible] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+
+  const { isConnected, sendCallSignal } = useCallSignal();
 
   // Cleanup sound on unmount
   useEffect(() => {
@@ -233,7 +235,7 @@ const ChatDetailScreen = () => {
     setIsUploading(true);
     try {
       const uploadedUrl = await fileService.upload(recordedUri);
-      sendWsMessage({
+      sendCallSignal({
         content: null,
         audioUrl: uploadedUrl,
         recipientId: contactId,
@@ -273,8 +275,6 @@ const ChatDetailScreen = () => {
     });
   }, [authData]);
 
-  const { isConnected, sendMessage: sendWsMessage } = useWebSocket(onMessageReceived);
-
   useEffect(() => {
     if (contactId && authData) {
       setLoadingHistory(true);
@@ -299,7 +299,7 @@ const ChatDetailScreen = () => {
 
     setMessages(prev => [optimisticMessage, ...prev]);
 
-    sendWsMessage({
+    sendCallSignal({
       content: inputText,
       recipientId: contactId,
       recipientUsername: contactName,
@@ -367,7 +367,7 @@ const ChatDetailScreen = () => {
     setIsUploading(true);
     try {
       const uploadedUrl = await fileService.upload(selectedImageUri);
-      sendWsMessage({
+      sendCallSignal({
         content: null,
         imageUrl: uploadedUrl,
         recipientId: contactId,
@@ -462,7 +462,40 @@ const ChatDetailScreen = () => {
             <Pressable style={styles.headerIcon}>
               <Ionicons name="videocam" size={24} color="#007AFF" />
             </Pressable>
-            <Pressable style={styles.headerIcon}>
+            <Pressable style={styles.headerIcon} onPress={async () => {
+              try {
+                const calleeId = Number(contactId);
+                console.log('Starting call with:', {
+                  callerId: authData.user.id,
+                  calleeId,
+                  type: 'VOICE'
+                });
+                const startedCall = await callService.startCall(authData.user.id, calleeId, 'VOICE');
+                if (sendCallSignal) {
+                  sendCallSignal({
+                    type: 'CALL_OFFER',
+                    fromUserId: authData.user.id,
+                    toUserId: calleeId,
+                    callId: startedCall.id,
+                    fromUserName: authData.user.username,
+                  });
+                } else {
+                  console.error('sendCallSignal is not defined');
+                }
+                router.push({
+                  pathname: '/call-background',
+                  params: {
+                    name: contactName,
+                    avatar: '',
+                    callId: startedCall.id,
+                    toUserId: calleeId,
+                  },
+                });
+              } catch (e) {
+                console.error('Failed to start call', e);
+                Alert.alert('Failed to start call');
+              }
+            }}>
               <Ionicons name="call" size={24} color="#007AFF" />
             </Pressable>
           </View>
@@ -506,7 +539,7 @@ const ChatDetailScreen = () => {
                   style={styles.inputIcon}
                   onPress={handleMicPress}
                 >
-                  <Ionicons name={isRecording ? 'mic' : 'mic-outline'} size={24} color="#007AFF" />
+                  <Ionicons name="mic" size={24} color="#007AFF" />
                 </Pressable>
                 <Pressable style={styles.inputIcon} onPress={handleImageSelection}>
                   <Ionicons name="camera" size={24} color="#007AFF" />

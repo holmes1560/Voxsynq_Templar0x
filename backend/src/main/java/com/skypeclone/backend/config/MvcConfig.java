@@ -10,6 +10,6 @@ public class MvcConfig implements WebMvcConfigurer {
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         // Expose the uploads directory so files can be accessed at /uploads/filename
         registry.addResourceHandler("/uploads/**")
-                .addResourceLocations("file:backend/uploads/");
+                .addResourceLocations("file:uploads/");
     }
 } 

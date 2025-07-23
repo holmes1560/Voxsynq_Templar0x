@@ -1,8 +1,11 @@
-import React from 'react';
-import { View, Text, StyleSheet, SafeAreaView, Pressable } from 'react-native';
-import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import StatusIndicator from '@/components/StatusIndicator';
+import { useAuth } from '@/context/AuthContext';
+import { useCallSignal } from '@/context/CallSignalContext';
+import { callService } from '@/services/api';
+import { Ionicons } from '@expo/vector-icons';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import React from 'react';
+import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 
 const ActionButton = ({ icon, label, onPress }) => (
   <Pressable style={styles.actionButton} onPress={onPress}>
@@ -13,6 +16,8 @@ const ActionButton = ({ icon, label, onPress }) => (
 
 const ContactInfoScreen = () => {
   const router = useRouter();
+  const { authData } = useAuth();
+  const { sendCallSignal } = useCallSignal();
   const params = useLocalSearchParams();
 
   const { contactId, contactName, contactEmail, createdAt } = params as {
@@ -27,6 +32,30 @@ const ContactInfoScreen = () => {
       pathname: `/chat/${contactId}`,
       params: { contactName },
     });
+  };
+
+  const onVoiceCall = async () => {
+    try {
+      const startedCall = await callService.startCall(authData.user.id, contactId, 'VOICE');
+      sendCallSignal({
+        type: 'CALL_OFFER',
+        fromUserId: authData.user.id,
+        toUserId: contactId,
+        callId: startedCall.id,
+        fromUserName: authData.user.username,
+      });
+      router.push({
+        pathname: '/call-background',
+        params: {
+          name: contactName,
+          avatar: '',
+          callId: startedCall.id,
+          toUserId: contactId,
+        },
+      });
+    } catch (e) {
+      alert('Failed to start call');
+    }
   };
 
   return (
@@ -60,7 +89,7 @@ const ContactInfoScreen = () => {
 
       <View style={styles.actionsContainer}>
         <ActionButton icon="chatbubble" label="Chat" onPress={navigateToChat} />
-        <ActionButton icon="call" label="Voice Call" onPress={() => alert('Voice Call feature coming soon!')} />
+        <ActionButton icon="call" label="Voice Call" onPress={onVoiceCall} />
         <ActionButton icon="videocam" label="Video Call" onPress={() => alert('Video Call feature coming soon!')} />
       </View>
 

@@ -1,7 +1,8 @@
-import { useEffect, useState, useRef } from 'react';
-import { Client } from '@stomp/stompjs';
-import SockJS from 'sockjs-client';
 import { useAuth } from '@/context/AuthContext';
+import { Client } from '@stomp/stompjs';
+import * as SecureStore from 'expo-secure-store';
+import { useEffect, useRef, useState } from 'react';
+import SockJS from 'sockjs-client';
 
 // Use a relative path. Expo's dev server will proxy this to your backend.
 const WEBSOCKET_URL = 'http://192.168.0.151:8080/ws';
@@ -68,4 +69,62 @@ export const useWebSocket = (onMessageReceived: (message: any) => void) => {
   };
 
   return { isConnected, sendMessage };
+};
+
+// New generic WebSocket hook for arbitrary topics and sending
+export const useCallWebSocket = (userId, onCallMessage) => {
+  const { authData } = useAuth();
+  const [isConnected, setIsConnected] = useState(false);
+  const stompClientRef = useRef<Client | null>(null);
+
+  useEffect(() => {
+    let client;
+    let socketUrl = WEBSOCKET_URL;
+    let token = null;
+    (async () => {
+      if (!userId || !authData?.user?.id) return;
+      token = await SecureStore.getItemAsync('authToken');
+      if (token) {
+        socketUrl = `${WEBSOCKET_URL}?token=${token}`;
+      }
+      client = new Client({
+        brokerURL: WEBSOCKET_URL,
+        webSocketFactory: () => new SockJS(socketUrl),
+        reconnectDelay: 5000,
+        debug: (str) => { console.log('STOMP: ' + str); },
+      });
+      client.onConnect = () => {
+        setIsConnected(true);
+        const topic = `/topic/call/${userId}`;
+        console.log('Subscribing to', topic);
+        client.subscribe(topic, (message) => {
+          const received = JSON.parse(message.body);
+          console.log('Received call signal:', received);
+          onCallMessage(received);
+        });
+      };
+      client.onStompError = (frame) => {
+        console.error('STOMP Error:', frame.headers['message'], frame.body);
+      };
+      client.activate();
+      stompClientRef.current = client;
+    })();
+    return () => {
+      if (client?.active) {
+        client.deactivate();
+        setIsConnected(false);
+      }
+    };
+  }, [userId, authData?.user?.id, onCallMessage]);
+
+  const sendCallSignal = (signal) => {
+    if (stompClientRef.current?.connected && authData?.user) {
+      stompClientRef.current.publish({
+        destination: '/app/call.signal',
+        body: JSON.stringify(signal),
+      });
+    }
+  };
+
+  return { isConnected, sendCallSignal };
 };

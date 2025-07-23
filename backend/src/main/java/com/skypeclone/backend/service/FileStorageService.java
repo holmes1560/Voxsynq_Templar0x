@@ -17,11 +17,11 @@ public class FileStorageService {
     private final Path fileStorageLocation;
 
     // The directory where uploaded files will be stored.
-    private final String UPLOAD_DIR = "backend/uploads";
+    private final String UPLOAD_DIR = "uploads";
 
     public FileStorageService() {
         // Create the directory for uploads if it doesn't exist.
-        this.fileStorageLocation = Paths.get(UPLOAD_DIR).toAbsolutePath().normalize();
+        this.fileStorageLocation = Paths.get(UPLOAD_DIR).normalize();
         try {
             Files.createDirectories(this.fileStorageLocation);
         } catch (Exception ex) {

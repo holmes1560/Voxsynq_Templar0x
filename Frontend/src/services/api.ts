@@ -89,3 +89,8 @@ export const fileService = {
     return `http://192.168.0.151:8080/uploads/${responseData.fileName}`;
   }
 };
+
+export const callService = {
+  getCallHistory: (userId: string | number) => request(`/calls/history?userId=${userId}`, 'GET'),
+  startCall: (callerId: string | number, calleeId: string | number, type: 'VOICE' | 'VIDEO') => request('/calls/start', 'POST', { callerId, calleeId, type }),
+};

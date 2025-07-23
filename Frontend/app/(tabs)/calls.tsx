@@ -1,9 +1,27 @@
-import React, { useState, useMemo } from 'react';
-import {
-  View, Text, StyleSheet, SafeAreaView, ScrollView,
-  Pressable, TextInput, FlatList // <-- ADD IT HERE
-} from 'react-native';
+import { useAuth } from '@/context/AuthContext';
+import { useCallSignal } from '@/context/CallSignalContext';
+import { useEndedCall } from '@/context/EndedCallContext';
+import { callService } from '@/services/api';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  FlatList // <-- ADD IT HERE
+  ,
+
+
+
+
+
+
+
+  Pressable,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
+} from 'react-native';
 
 // Using a slightly modified HighlightedText component locally for simplicity.
 const HighlightedText = ({ text = '', highlight = '' }) => {
@@ -28,61 +46,116 @@ const HighlightedText = ({ text = '', highlight = '' }) => {
 const CallsScreen = () => {
   const [searchText, setSearchText] = useState('');
   const [isSearchVisible, setIsSearchVisible] = useState(false);
+  const [callHistory, setCallHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const { authData } = useAuth();
+  const router = useRouter();
+  const { sendCallSignal } = useCallSignal();
+  const endedCallContext = useEndedCall();
 
-  // --- MOCK DATA: Kept from the new UI. This is our placeholder. ---
-  // In the future, this data will be fetched from a backend API endpoint.
-  const callHistory = [
-    { id: 1, name: 'Templar', type: 'video', direction: 'incoming', time: '2 min ago', missed: false, duration: '15:30' },
-    { id: 2, name: 'Abdul Wahab', type: 'audio', direction: 'outgoing', time: '1 hour ago', missed: false, duration: '8:45' },
-    { id: 3, name: 'Riri', type: 'video', direction: 'incoming', time: '3 hours ago', missed: true, duration: '0:00' },
-    { id: 4, name: 'Collins', type: 'audio', direction: 'outgoing', time: 'Yesterday', missed: false, duration: '12:20' },
-  ];
+  useEffect(() => {
+    const fetchCallHistory = async () => {
+      if (!authData?.user?.id) return;
+      setLoading(true);
+      try {
+        const data = await callService.getCallHistory(authData.user.id);
+        setCallHistory(data);
+      } catch (error) {
+        setCallHistory([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchCallHistory();
+  }, [authData?.user?.id, endedCallContext.endedCallId]);
 
   const getCallIconColor = (call) => {
-    if (call.missed) return '#F44336';
-    return call.direction === 'incoming' ? '#4CAF50' : '#007AFF';
+    if (call.status === 'MISSED') return '#F44336';
+    return call.caller.id === authData?.user?.id ? '#007AFF' : '#4CAF50';
   };
 
-  const CallHistoryItem = ({ call }) => (
-    <Pressable style={styles.callItem}>
-      <View style={styles.callInfo}>
-        <View style={styles.callIconContainer}>
-          <MaterialIcons
-            name={call.direction === 'incoming' ? 'call-received' : 'call-made'}
-            size={20}
-            color={getCallIconColor(call)}
-          />
-        </View>
-        <View style={styles.callDetails}>
-          <Text style={[styles.callName, call.missed && styles.missedCall]}>
-            <HighlightedText text={call.name} highlight={searchText} />
-          </Text>
-          <View style={styles.callMeta}>
-            <Ionicons
-              name={call.type === 'video' ? 'videocam' : 'call'}
-              size={14}
-              color="#666"
+  const CallHistoryItem = ({ call }) => {
+    const isOutgoing = call.caller.id === authData?.user?.id;
+    const callee = isOutgoing ? call.callee : call.caller;
+    const calleeName = callee.username;
+    const calleeAvatar = callee.avatarUrl || '';
+    return (
+      <Pressable style={styles.callItem}>
+        <View style={styles.callInfo}>
+          <View style={styles.callIconContainer}>
+            <MaterialIcons
+              name={call.caller.id === authData?.user?.id ? 'call-made' : 'call-received'}
+              size={20}
+              color={getCallIconColor(call)}
             />
-            <Text style={styles.callTime}><HighlightedText text={call.time} highlight={searchText} /></Text>
-            {!call.missed && <Text style={styles.callDuration}> • {call.duration}</Text>}
+          </View>
+          <View style={styles.callDetails}>
+            <Text style={[styles.callName, call.status === 'MISSED' && styles.missedCall]}>
+              <HighlightedText text={call.caller.id === authData?.user?.id ? call.callee.username : call.caller.username} highlight={searchText} />
+            </Text>
+            <View style={styles.callMeta}>
+              <Ionicons
+                name={call.type === 'VIDEO' ? 'videocam' : 'call'}
+                size={14}
+                color="#666"
+              />
+              <Text style={styles.callTime}><HighlightedText text={call.startTime ? new Date(call.startTime).toLocaleString() : ''} highlight={searchText} /></Text>
+              {call.status !== 'MISSED' && call.endTime && <Text style={styles.callDuration}> • {getDuration(call.startTime, call.endTime)}</Text>}
+            </View>
           </View>
         </View>
-      </View>
-      <Pressable style={styles.callBackButton} onPress={() => alert(`Calling back ${call.name}...`)}>
-        <Ionicons name="call" size={22} color="#007AFF" />
+        <Pressable
+          style={styles.callBackButton}
+          onPress={async () => {
+            try {
+              const startedCall = await callService.startCall(authData.user.id, callee.id, 'VOICE');
+              sendCallSignal({
+                type: 'CALL_OFFER',
+                fromUserId: authData.user.id,
+                toUserId: callee.id,
+                callId: startedCall.id,
+                fromUserName: authData.user.username,
+              });
+              router.push({
+                pathname: '/call-background',
+                params: {
+                  name: calleeName,
+                  avatar: calleeAvatar,
+                  callId: startedCall.id,
+                  toUserId: callee.id,
+                },
+              });
+            } catch (e) {
+              alert('Failed to start call');
+            }
+          }}
+        >
+          <Ionicons name="call" size={22} color="#007AFF" />
+        </Pressable>
       </Pressable>
-    </Pressable>
-  );
+    );
+  };
+
+  function getDuration(start, end) {
+    if (!start || !end) return '';
+    const diff = (new Date(end) - new Date(start)) / 1000;
+    const min = Math.floor(diff / 60);
+    const sec = Math.floor(diff % 60);
+    return `${min}:${sec.toString().padStart(2, '0')}`;
+  }
 
   // Filter logic adapted for just call history
   const filteredCallHistory = useMemo(() => {
-      if (!searchText.trim()) return callHistory;
+      let sorted = [...callHistory];
+      sorted.sort((a, b) => new Date(b.startTime) - new Date(a.startTime)); // Latest first
+      if (!searchText.trim()) return sorted;
       const lowerSearch = searchText.toLowerCase();
-      return callHistory.filter(call =>
-        call.name.toLowerCase().includes(lowerSearch) ||
-        call.time.toLowerCase().includes(lowerSearch)
-      );
-  }, [searchText, callHistory]);
+      return sorted.filter(call => {
+        const name = call.caller.id === authData?.user?.id ? call.callee.username : call.caller.username;
+        return name.toLowerCase().includes(lowerSearch) ||
+          (call.startTime && new Date(call.startTime).toLocaleString().toLowerCase().includes(lowerSearch));
+      });
+  }, [searchText, callHistory, authData?.user?.id]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -110,15 +183,19 @@ const CallsScreen = () => {
         </View>
       )}
 
-      {/* Since we are not fetching data, we can use a FlatList directly.
-          We also remove the "Recent Activity" section for now to keep the focus on call history. */}
-      <FlatList
-          data={filteredCallHistory}
-          renderItem={({ item }) => <CallHistoryItem call={item} />}
-          keyExtractor={item => item.id.toString()}
-          ListHeaderComponent={<Text style={styles.sectionTitle}>Recent</Text>}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-      />
+      {loading ? (
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <Text>Loading...</Text>
+        </View>
+      ) : (
+        <FlatList
+            data={filteredCallHistory}
+            renderItem={({ item }) => <CallHistoryItem call={item} />}
+            keyExtractor={item => item.id.toString()}
+            ListHeaderComponent={<Text style={styles.sectionTitle}>Recent</Text>}
+            ItemSeparatorComponent={() => <View style={styles.separator} />}
+        />
+      )}
     </SafeAreaView>
   );
 };
