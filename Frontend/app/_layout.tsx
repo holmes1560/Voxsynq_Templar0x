@@ -51,12 +51,12 @@ const InitialLayout = () => {
     });
     setIncomingCall(null);
     router.push({
-      pathname: '/call-background',
+      pathname: incomingCall.type === 'VIDEO' ? '/video-call-background' : '/call-background',
       params: {
         name: incomingCall.fromUserName || 'Caller',
         avatar: '',
         callId: incomingCall.callId,
-        toUserId: incomingCall.fromUserId, // <-- Pass caller's user ID
+        toUserId: incomingCall.fromUserId,
       },
     });
   };

@@ -2,19 +2,12 @@ import { useAuth } from '@/context/AuthContext';
 import { useCallSignal } from '@/context/CallSignalContext';
 import { useEndedCall } from '@/context/EndedCallContext';
 import { callService } from '@/services/api';
-import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  FlatList // <-- ADD IT HERE
-  ,
-
-
-
-
-
-
-
+  FlatList,
+  Image,
   Pressable,
   SafeAreaView,
   StyleSheet,
@@ -79,59 +72,67 @@ const CallsScreen = () => {
     const callee = isOutgoing ? call.callee : call.caller;
     const calleeName = callee.username;
     const calleeAvatar = callee.avatarUrl || '';
+    const isVideo = call.type === 'VIDEO';
+    const isMissed = call.status === 'MISSED';
+    const directionLabel = isMissed ? 'Missed' : isOutgoing ? 'Outgoing' : 'Incoming';
+    const handleCall = async () => {
+      try {
+        const startedCall = await callService.startCall(authData.user.id, callee.id, isVideo ? 'VIDEO' : 'VOICE');
+        sendCallSignal({
+          type: 'CALL_OFFER',
+          fromUserId: authData.user.id,
+          toUserId: callee.id,
+          callId: startedCall.id,
+          fromUserName: authData.user.username,
+        });
+        router.push({
+          pathname: isVideo ? '/video-call-background' : '/call-background',
+          params: {
+            name: calleeName,
+            avatar: calleeAvatar,
+            callId: startedCall.id,
+            toUserId: callee.id,
+          },
+        });
+      } catch (e) {
+        alert('Failed to start call');
+      }
+    };
     return (
-      <Pressable style={styles.callItem}>
-        <View style={styles.callInfo}>
-          <View style={styles.callIconContainer}>
-            <MaterialIcons
-              name={call.caller.id === authData?.user?.id ? 'call-made' : 'call-received'}
-              size={20}
-              color={getCallIconColor(call)}
-            />
-          </View>
-          <View style={styles.callDetails}>
-            <Text style={[styles.callName, call.status === 'MISSED' && styles.missedCall]}>
-              <HighlightedText text={call.caller.id === authData?.user?.id ? call.callee.username : call.caller.username} highlight={searchText} />
-            </Text>
-            <View style={styles.callMeta}>
-              <Ionicons
-                name={call.type === 'VIDEO' ? 'videocam' : 'call'}
-                size={14}
-                color="#666"
-              />
-              <Text style={styles.callTime}><HighlightedText text={call.startTime ? new Date(call.startTime).toLocaleString() : ''} highlight={searchText} /></Text>
-              {call.status !== 'MISSED' && call.endTime && <Text style={styles.callDuration}> • {getDuration(call.startTime, call.endTime)}</Text>}
+      <Pressable style={styles.callItem} onPress={handleCall}>
+        {/* Avatar */}
+        <View style={{ marginRight: 12 }}>
+          {calleeAvatar ? (
+            <Image source={{ uri: calleeAvatar }} style={{ width: 44, height: 44, borderRadius: 22 }} />
+          ) : (
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#eee', justifyContent: 'center', alignItems: 'center' }}>
+              <Ionicons name="person" size={24} color="#bbb" />
             </View>
+          )}
+        </View>
+        {/* Main content */}
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          <Text style={[styles.callName, isMissed && { color: '#F44336' }]} numberOfLines={1}>{calleeName}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+            <Ionicons
+              name={isVideo ? (isOutgoing ? 'arrow-redo' : 'arrow-undo') : (isOutgoing ? 'arrow-redo' : 'arrow-undo')}
+              size={16}
+              color="#888"
+              style={{ marginRight: 4 }}
+            />
+            <Ionicons
+              name={isVideo ? 'videocam' : 'call'}
+              size={16}
+              color="#888"
+              style={{ marginRight: 4 }}
+            />
+            <Text style={{ fontSize: 13, color: isMissed ? '#F44336' : '#888', fontWeight: isMissed ? 'bold' : 'normal' }}>{directionLabel}</Text>
           </View>
         </View>
-        <Pressable
-          style={styles.callBackButton}
-          onPress={async () => {
-            try {
-              const startedCall = await callService.startCall(authData.user.id, callee.id, 'VOICE');
-              sendCallSignal({
-                type: 'CALL_OFFER',
-                fromUserId: authData.user.id,
-                toUserId: callee.id,
-                callId: startedCall.id,
-                fromUserName: authData.user.username,
-              });
-              router.push({
-                pathname: '/call-background',
-                params: {
-                  name: calleeName,
-                  avatar: calleeAvatar,
-                  callId: startedCall.id,
-                  toUserId: callee.id,
-                },
-              });
-            } catch (e) {
-              alert('Failed to start call');
-            }
-          }}
-        >
-          <Ionicons name="call" size={22} color="#007AFF" />
-        </Pressable>
+        {/* Date/time on the right */}
+        <View style={{ minWidth: 70, alignItems: 'flex-end', justifyContent: 'center' }}>
+          <Text style={{ fontSize: 13, color: '#888' }}>{call.startTime ? new Date(call.startTime).toLocaleString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' }) : ''}</Text>
+        </View>
       </Pressable>
     );
   };
@@ -247,7 +248,6 @@ const styles = StyleSheet.create({
   },
   callItem: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 12,
     paddingHorizontal: 16,
