@@ -88,9 +88,32 @@ const ContactInfoScreen = () => {
       </View>
 
       <View style={styles.actionsContainer}>
-        <ActionButton icon="chatbubble" label="Chat" onPress={navigateToChat} />
+        <ActionButton icon="chat" label="Chat" onPress={navigateToChat} />
         <ActionButton icon="call" label="Voice Call" onPress={onVoiceCall} />
-        <ActionButton icon="videocam" label="Video Call" onPress={() => alert('Video Call feature coming soon!')} />
+        <ActionButton icon="videocam" label="Video Call" onPress={async () => {
+          try {
+            const startedCall = await callService.startCall(authData.user.id, contactId, 'VIDEO');
+            sendCallSignal({
+              type: 'CALL_OFFER',
+              fromUserId: authData.user.id,
+              toUserId: contactId,
+              callId: startedCall.id,
+              fromUserName: authData.user.username,
+              callType: 'VIDEO',
+            });
+            router.push({
+              pathname: '/video-call-background',
+              params: {
+                name: contactName,
+                avatar: '',
+                callId: startedCall.id,
+                toUserId: contactId,
+              },
+            });
+          } catch (e) {
+            alert('Failed to start video call');
+          }
+        }} />
       </View>
 
       <View style={styles.detailsContainer}>

@@ -7,11 +7,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Audio } from 'expo-av';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 
 const CallBackgroundScreen = () => {
-  const { name, avatar, callId, toUserId } = useLocalSearchParams();
+  const { name, avatar, callId, toUserId, callStarted: navCallStarted, callStartTime: navCallStartTime } = useLocalSearchParams();
   const router = useRouter();
   const { authData } = useAuth();
   const { sendCallSignal } = useCallSignal();
@@ -19,6 +19,10 @@ const CallBackgroundScreen = () => {
   const [speakerOn, setSpeakerOn] = useState(false);
   const endedCallContext = useEndedCall();
   const { switchToVideo, setSwitchToVideo } = useSwitchToVideo();
+  const [callStarted, setCallStarted] = useState(!!navCallStarted);
+  const [callStartTime, setCallStartTime] = useState(navCallStartTime ? Number(navCallStartTime) : null);
+  const [elapsed, setElapsed] = useState(0);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (endedCallContext.endedCallId && Number(callId) === endedCallContext.endedCallId) {
@@ -88,6 +92,45 @@ const CallBackgroundScreen = () => {
     };
   }, [callId, name, avatar, router, toUserId, sendCallSignal]);
 
+  // Listen for CALL_ANSWER signal
+  useEffect(() => {
+    const handleSignal = (msg: any) => {
+      if (msg && msg.type === 'CALL_ANSWER' && Number(msg.callId) === Number(callId)) {
+        setCallStarted(true);
+        setCallStartTime(Date.now());
+      }
+    };
+    if (sendCallSignal && sendCallSignal.subscribe) {
+      sendCallSignal.subscribe(handleSignal);
+    }
+    return () => {
+      if (sendCallSignal && sendCallSignal.unsubscribe) {
+        sendCallSignal.unsubscribe(handleSignal);
+      }
+    };
+  }, [callId, sendCallSignal]);
+
+  // Timer logic
+  useEffect(() => {
+    if (callStarted && callStartTime) {
+      timerRef.current = setInterval(() => {
+        setElapsed(Math.floor((Date.now() - callStartTime) / 1000));
+      }, 1000);
+    } else {
+      setElapsed(0);
+      if (timerRef.current) clearInterval(timerRef.current);
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [callStarted, callStartTime]);
+
+  function formatTime(seconds: number) {
+    const min = Math.floor(seconds / 60);
+    const sec = seconds % 60;
+    return `${min}:${sec.toString().padStart(2, '0')}`;
+  }
+
   // End call
   const handleEndCall = () => {
     if (sendCallSignal && callId && toUserId && authData?.user?.id) {
@@ -139,12 +182,18 @@ const CallBackgroundScreen = () => {
             {avatar ? (
               <Image source={{ uri: avatar as string }} style={styles.avatarImage} />
             ) : (
-              <Ionicons name="person" size={90} color="#bbb" />
+              <View style={{ width: 140, height: 140, borderRadius: 70, backgroundColor: '#eef5ff', justifyContent: 'center', alignItems: 'center' }}>
+                <Text style={{ fontSize: 60, color: '#007AFF', fontWeight: 'bold' }}>{(Array.isArray(name) ? name[0] : name || 'C').charAt(0).toUpperCase()}</Text>
+              </View>
             )}
           </View>
         </View>
         <Text style={styles.contactName}>{Array.isArray(name) ? name[0] : name || 'Contact'}</Text>
-        <Text style={styles.callingText}>Calling...</Text>
+        {callStarted ? (
+          <Text style={styles.callingText}>{formatTime(elapsed)}</Text>
+        ) : (
+          <Text style={styles.callingText}>Calling...</Text>
+        )}
       </View>
       {/* Bottom call controls */}
       <View style={styles.bottomBar}>

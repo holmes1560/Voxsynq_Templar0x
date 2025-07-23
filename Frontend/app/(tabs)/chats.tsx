@@ -1,3 +1,4 @@
+import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { messageService } from '@/services/api';
 import { useWebSocket } from '@/services/useWebSocket';
@@ -206,6 +207,7 @@ const ChatsListScreen = () => {
         <View style={styles.avatarContainer}>
           <View style={styles.avatarFallback}>
             <Text style={styles.avatarText}>{otherUser.name.charAt(0).toUpperCase()}</Text>
+            <StatusIndicator isOnline={true} size="small" />
           </View>
         </View>
         <View style={styles.chatInfo}>

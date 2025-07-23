@@ -1,14 +1,19 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-  View, Text, StyleSheet, SafeAreaView, Pressable,
-  ActivityIndicator, RefreshControl, ScrollView
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { DailySummaryCard } from '@/components/home/DailySummaryCard';
 import { MoodRecommendationItem } from '@/components/home/MoodRecommendationItem';
 import { useAuth } from '@/context/AuthContext';
 import { userService } from '@/services/api';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+    ActivityIndicator,
+    Pressable,
+    RefreshControl,
+    SafeAreaView,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View
+} from 'react-native';
 
 const QuickStat = ({ title, value, icon, color, onPress }) => (
     <Pressable style={styles.statsCard} onPress={onPress}>
@@ -76,9 +81,6 @@ const HomeScreen = () => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>VoxSynq</Text>
-        <Pressable>
-          <Ionicons name="search" size={24} color="#007AFF" />
-        </Pressable>
       </View>
 
       <ScrollView
@@ -117,14 +119,6 @@ const HomeScreen = () => {
       </ScrollView>
 
       {/* --- MOVED THE FAB CONTAINER HERE, OUTSIDE OF THE SCROLLVIEW --- */}
-      <View style={styles.fabContainer}>
-          <Pressable style={[styles.fab, styles.fabVideo]} onPress={() => alert("Start video call (TBD)")}>
-            <Ionicons name="videocam" size={24} color="#fff" />
-          </Pressable>
-          <Pressable style={[styles.fab, styles.fabCall]} onPress={() => alert("Start audio call (TBD)")}>
-            <Ionicons name="call" size={24} color="#fff" />
-          </Pressable>
-      </View>
     </SafeAreaView>
   );
 };

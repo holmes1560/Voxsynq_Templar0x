@@ -11,18 +11,18 @@ import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  SafeAreaView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View
+    ActivityIndicator,
+    Alert,
+    FlatList,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    Pressable,
+    SafeAreaView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View
 } from "react-native";
 import ImageViewing from 'react-native-image-viewing';
 
@@ -459,7 +459,34 @@ const ChatDetailScreen = () => {
               </View>
           </View>
           <View style={styles.headerActions}>
-            <Pressable style={styles.headerIcon}>
+            <Pressable style={styles.headerIcon} onPress={async () => {
+              try {
+                const calleeId = Number(contactId);
+                const startedCall = await callService.startCall(authData.user.id, calleeId, 'VIDEO');
+                if (sendCallSignal) {
+                  sendCallSignal({
+                    type: 'CALL_OFFER',
+                    fromUserId: authData.user.id,
+                    toUserId: calleeId,
+                    callId: startedCall.id,
+                    fromUserName: authData.user.username,
+                    callType: 'VIDEO',
+                  });
+                }
+                router.push({
+                  pathname: '/video-call-background',
+                  params: {
+                    name: contactName,
+                    avatar: '',
+                    callId: startedCall.id,
+                    toUserId: calleeId,
+                  },
+                });
+              } catch (e) {
+                console.error('Failed to start video call', e);
+                Alert.alert('Failed to start video call');
+              }
+            }}>
               <Ionicons name="videocam" size={24} color="#007AFF" />
             </Pressable>
             <Pressable style={styles.headerIcon} onPress={async () => {

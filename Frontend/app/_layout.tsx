@@ -37,26 +37,49 @@ const InitialLayout = () => {
       if (msg.callId) setEndedCallId(msg.callId);
     } else if (msg.type === 'SWITCH_TO_VIDEO') {
       setSwitchToVideo(msg);
+    } else if (msg.type === 'CALL_ANSWER') {
+      // Only handle if this user is the caller
+      if (authData?.user?.id === msg.toUserId) {
+        // Route to the call screen with the synchronized start time
+        const callType = msg.callType || msg.type;
+        router.replace({
+          pathname: callType === 'VIDEO' ? '/video-call-background' : '/call-background',
+          params: {
+            name: msg.fromUserName || 'Callee',
+            avatar: '',
+            callId: msg.callId,
+            toUserId: msg.fromUserId,
+            callStarted: true,
+            callStartTime: msg.callStartTime || Date.now(),
+          },
+        });
+      }
     }
-  }, []);
+  }, [authData?.user?.id, router]);
   const { sendCallSignal } = useCallWebSocket(userId, onCallMessage);
 
   const handleAcceptCall = () => {
     if (!incomingCall) return;
+    const callStartTime = Date.now();
     sendCallSignal({
       type: 'CALL_ANSWER',
       fromUserId: authData.user.id,
       toUserId: incomingCall.fromUserId,
       callId: incomingCall.callId,
+      callStartTime,
+      fromUserName: authData.user.username,
     });
     setIncomingCall(null);
+    const callType = incomingCall.callType || incomingCall.type;
     router.push({
-      pathname: incomingCall.type === 'VIDEO' ? '/video-call-background' : '/call-background',
+      pathname: callType === 'VIDEO' ? '/video-call-background' : '/call-background',
       params: {
         name: incomingCall.fromUserName || 'Caller',
         avatar: '',
         callId: incomingCall.callId,
         toUserId: incomingCall.fromUserId,
+        callStarted: true,
+        callStartTime,
       },
     });
   };

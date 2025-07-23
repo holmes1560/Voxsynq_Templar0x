@@ -11,7 +11,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Image, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 
 const VideoCallBackgroundScreen = () => {
-  const { name, avatar, callId } = useLocalSearchParams();
+  const { name, avatar, callId, callStarted: navCallStarted, callStartTime: navCallStartTime } = useLocalSearchParams();
   const router = useRouter();
   const [micMuted, setMicMuted] = useState(false);
   const [cameraOn, setCameraOn] = useState(true);
@@ -25,6 +25,10 @@ const VideoCallBackgroundScreen = () => {
   const { toUserId } = useLocalSearchParams();
   const { authData } = useAuth();
   const { sendCallSignal } = useCallSignal();
+  const [callStarted, setCallStarted] = useState(!!navCallStarted);
+  const [callStartTime, setCallStartTime] = useState(navCallStartTime ? Number(navCallStartTime) : null);
+  const [elapsed, setElapsed] = useState(0);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (endedCallContext.endedCallId && Number(callId) === endedCallContext.endedCallId) {
@@ -43,6 +47,27 @@ const VideoCallBackgroundScreen = () => {
       setSwitchToVideo(null);
     }
   }, [switchToVideo, callId, name, avatar, router, setSwitchToVideo]);
+
+  // Timer logic
+  useEffect(() => {
+    if (callStarted && callStartTime) {
+      timerRef.current = setInterval(() => {
+        setElapsed(Math.floor((Date.now() - callStartTime) / 1000));
+      }, 1000);
+    } else {
+      setElapsed(0);
+      if (timerRef.current) clearInterval(timerRef.current);
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [callStarted, callStartTime]);
+
+  function formatTime(seconds: number) {
+    const min = Math.floor(seconds / 60);
+    const sec = seconds % 60;
+    return `${min}:${sec.toString().padStart(2, '0')}`;
+  }
 
   // Toggle microphone mute
   const handleToggleMic = () => setMicMuted((prev) => !prev);
@@ -158,7 +183,11 @@ const VideoCallBackgroundScreen = () => {
         {/* Contact Info Header - Top */}
         <View style={styles.contactInfoHeader}>
           <Text style={styles.contactName}>{Array.isArray(name) ? name[0] : name || 'Contact'}</Text>
-          <Text style={styles.callingText}>Calling...</Text>
+          {callStarted ? (
+            <Text style={styles.callingText}>{formatTime(elapsed)}</Text>
+          ) : (
+            <Text style={styles.callingText}>Calling...</Text>
+          )}
         </View>
         
         {/* Centered Profile Picture Only - Show when camera is off */}

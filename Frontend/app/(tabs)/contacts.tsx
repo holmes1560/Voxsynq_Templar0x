@@ -46,7 +46,30 @@ const ContactItem = ({ item, router }) => {
       alert('Failed to start call');
     }
   };
-  const onVideoCall = () => alert(`Starting video call with ${contact.username}...`);
+  const onVideoCall = async () => {
+    try {
+      const startedCall = await callService.startCall(authData.user.id, contact.id, 'VIDEO');
+      sendCallSignal({
+        type: 'CALL_OFFER',
+        fromUserId: authData.user.id,
+        toUserId: contact.id,
+        callId: startedCall.id,
+        fromUserName: authData.user.username,
+        callType: 'VIDEO',
+      });
+      router.push({
+        pathname: '/video-call-background',
+        params: {
+          name: contact.username,
+          avatar: contact.avatarUrl || '',
+          callId: startedCall.id,
+          toUserId: contact.id,
+        },
+      });
+    } catch (e) {
+      alert('Failed to start video call');
+    }
+  };
 
   return (
     <View style={styles.contactItemContainer}>

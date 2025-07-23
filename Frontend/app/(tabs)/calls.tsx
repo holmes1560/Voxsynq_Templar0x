@@ -6,14 +6,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  FlatList,
-  Image,
-  Pressable,
-  SafeAreaView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View
+    FlatList,
+    Image,
+    Pressable,
+    SafeAreaView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View
 } from 'react-native';
 
 // Using a slightly modified HighlightedText component locally for simplicity.
@@ -84,6 +84,7 @@ const CallsScreen = () => {
           toUserId: callee.id,
           callId: startedCall.id,
           fromUserName: authData.user.username,
+          ...(isVideo ? { callType: 'VIDEO' } : { callType: 'VOICE' }),
         });
         router.push({
           pathname: isVideo ? '/video-call-background' : '/call-background',
@@ -105,8 +106,8 @@ const CallsScreen = () => {
           {calleeAvatar ? (
             <Image source={{ uri: calleeAvatar }} style={{ width: 44, height: 44, borderRadius: 22 }} />
           ) : (
-            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#eee', justifyContent: 'center', alignItems: 'center' }}>
-              <Ionicons name="person" size={24} color="#bbb" />
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#eef5ff', justifyContent: 'center', alignItems: 'center' }}>
+              <Text style={{ fontSize: 20, color: '#007AFF', fontWeight: 'bold' }}>{calleeName.charAt(0).toUpperCase()}</Text>
             </View>
           )}
         </View>
