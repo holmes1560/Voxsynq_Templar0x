@@ -33,11 +33,14 @@ async function request(endpoint: string, method: 'POST' | 'GET' | 'PUT' | 'DELET
       throw new Error(errorData.message || 'An unknown error occurred.');
     }
 
-    if (response.status === 204) {
+    if (response.status === 204 || response.headers.get('content-length') === '0') {
       return null;
     }
-
-    return response.json();
+    const text = await response.text();
+    if (!text) {
+      return null;
+    }
+    return JSON.parse(text);
 
   } catch (error) {
     console.error('API request error:', error);
@@ -54,6 +57,10 @@ export const authService = {
 // NEW: User service to fetch users
 export const userService = {
   getAllUsers: () => request('/users', 'GET'),
+  getMe: () => request('/users/me', 'GET'), // Fetch current user's profile
+  updateMe: (data: any) => request('/users/me', 'PUT', data),
+  changePassword: (data: any) => request('/users/me/password', 'PUT', data),
+  deleteMe: () => request('/users/me', 'DELETE'),
 };
 
 export const messageService = {

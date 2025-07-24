@@ -27,6 +27,7 @@ import {
     View
 } from "react-native";
 import ImageViewing from 'react-native-image-viewing';
+import CustomModal from '../../src/components/CustomModal';
 
 type ChatMessage = any;
 
@@ -68,6 +69,7 @@ const ChatDetailScreen = () => {
   const { showActionSheetWithOptions } = useActionSheet();
   const [visible, setIsVisible] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [photoPickerVisible, setPhotoPickerVisible] = useState(false);
 
   const { isConnected, sendCallSignal } = useCallSignal();
 
@@ -343,49 +345,44 @@ const ChatDetailScreen = () => {
 
   const handleVoiceNote = () => Alert.alert("Feature Coming Soon", "Voice messaging is under development.");
   const handleImageSelection = () => {
-    const options = ['Take Photo', 'Choose from Gallery', 'Cancel'];
-    const cancelButtonIndex = 2;
-    showActionSheetWithOptions(
-      {
-        options,
-        cancelButtonIndex,
-      },
-      async (buttonIndex) => {
-        if (!authData?.user) return;
-        if (buttonIndex === 0) {
-          // Take Photo
-          const { status } = await ImagePicker.requestCameraPermissionsAsync();
-          if (status !== 'granted') {
-            Alert.alert('Permission Denied', 'Camera permissions are required.');
-            return;
-          }
-          const result = await ImagePicker.launchCameraAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            allowsEditing: true,
-            quality: 0.8,
-          });
-          if (!result.canceled && result.assets[0]) {
-            handleImageUpload(result.assets[0].uri);
-          }
-        } else if (buttonIndex === 1) {
-          // Choose from Gallery
-          const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-          if (status !== 'granted') {
-            Alert.alert('Permission Denied', 'Camera roll permissions are required.');
-            return;
-          }
-          const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            allowsEditing: true,
-            aspect: [4, 3],
-            quality: 0.8,
-          });
-          if (!result.canceled && result.assets[0]) {
-            handleImageUpload(result.assets[0].uri);
-          }
-        }
-      }
-    );
+    setPhotoPickerVisible(true);
+  };
+
+  const handleTakePhoto = async () => {
+    if (!authData?.user) return;
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission Denied', 'Camera permissions are required.');
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      handleImageUpload(result.assets[0].uri);
+    }
+    setPhotoPickerVisible(false);
+  };
+
+  const handleChooseFromGallery = async () => {
+    if (!authData?.user) return;
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission Denied', 'Camera roll permissions are required.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      handleImageUpload(result.assets[0].uri);
+    }
+    setPhotoPickerVisible(false);
   };
 
   const handleImageUpload = async (selectedImageUri: string) => {
@@ -673,6 +670,16 @@ const ChatDetailScreen = () => {
         imageIndex={0}
         visible={visible}
         onRequestClose={() => setIsVisible(false)}
+      />
+      <CustomModal
+        visible={photoPickerVisible}
+        onClose={() => setPhotoPickerVisible(false)}
+        title="Send Photo"
+        actions={[
+          { label: 'Take Photo', onPress: handleTakePhoto },
+          { label: 'Choose from Gallery', onPress: handleChooseFromGallery },
+          { label: 'Cancel', onPress: () => setPhotoPickerVisible(false), color: '#D32F2F' },
+        ]}
       />
     </>
   );

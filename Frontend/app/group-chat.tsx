@@ -9,6 +9,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 import AudioRecorderBar from '../src/components/audio/AudioRecorderBar';
+import CustomModal from '../src/components/CustomModal';
 
 const GroupChatScreen = () => {
   const { groupId, groupName } = useLocalSearchParams();
@@ -31,6 +32,7 @@ const GroupChatScreen = () => {
   const soundRef = useRef(null);
   const [audioRenderTick, setAudioRenderTick] = useState(0);
   const [isAudioBusy, setIsAudioBusy] = useState(false);
+  const [photoPickerVisible, setPhotoPickerVisible] = useState(false);
 
   const group = useGroup(Number(groupId));
 
@@ -85,34 +87,72 @@ const GroupChatScreen = () => {
     }
   };
 
-  // Send image
-  const handleImageSend = async () => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Camera roll permissions needed!');
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.7,
-      });
-      if (!result.canceled && result.assets[0]) {
-        setIsUploading(true);
+  // Send image (refactored to use modal)
+  const handleImageSend = () => {
+    setPhotoPickerVisible(true);
+  };
+
+  const handleTakePhoto = async () => {
+    if (!authData?.user) return;
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission Denied', 'Camera permissions needed!');
+      setPhotoPickerVisible(false);
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      setIsUploading(true);
+      try {
         const imageUrl = await fileService.upload(result.assets[0].uri);
         await messageService.sendGroupMessage(Number(groupId), {
           senderId: authData.user.id,
           senderUsername: authData.user.username,
           imageUrl,
         });
+      } catch (e) {
+        Alert.alert('Error', 'Failed to send image.');
+      } finally {
+        setIsUploading(false);
       }
-    } catch (e) {
-      Alert.alert('Error', 'Failed to send image.');
-    } finally {
-      setIsUploading(false);
     }
+    setPhotoPickerVisible(false);
+  };
+
+  const handleChooseFromGallery = async () => {
+    if (!authData?.user) return;
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission Denied', 'Camera roll permissions needed!');
+      setPhotoPickerVisible(false);
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+    if (!result.canceled && result.assets[0]) {
+      setIsUploading(true);
+      try {
+        const imageUrl = await fileService.upload(result.assets[0].uri);
+        await messageService.sendGroupMessage(Number(groupId), {
+          senderId: authData.user.id,
+          senderUsername: authData.user.username,
+          imageUrl,
+        });
+      } catch (e) {
+        Alert.alert('Error', 'Failed to send image.');
+      } finally {
+        setIsUploading(false);
+      }
+    }
+    setPhotoPickerVisible(false);
   };
 
   // Audio recording logic
@@ -401,6 +441,16 @@ const GroupChatScreen = () => {
           </View>
         )}
       </KeyboardAvoidingView>
+      <CustomModal
+        visible={photoPickerVisible}
+        onClose={() => setPhotoPickerVisible(false)}
+        title="Send Photo"
+        actions={[
+          { label: 'Take Photo', onPress: handleTakePhoto },
+          { label: 'Choose from Gallery', onPress: handleChooseFromGallery },
+          { label: 'Cancel', onPress: () => setPhotoPickerVisible(false), color: '#D32F2F' },
+        ]}
+      />
     </SafeAreaView>
   );
 };
