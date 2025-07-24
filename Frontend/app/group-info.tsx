@@ -21,6 +21,7 @@ const GroupInfoScreen = () => {
   const [addingMembers, setAddingMembers] = useState(false);
   const [selectedToAdd, setSelectedToAdd] = useState([]);
   const updateGroup = useUpdateGroup();
+  const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -139,8 +140,8 @@ const GroupInfoScreen = () => {
       <Stack.Screen options={{ title: 'Group Info', headerBackTitle: 'Back' }} />
       <View style={styles.profileContainer}>
         <Pressable disabled={!isAdmin || !editing} onPress={pickImage}>
-          {newImage ? (
-            <Image source={{ uri: newImage }} style={styles.avatar} />
+          {newImage && !imageError ? (
+            <Image source={{ uri: newImage }} style={styles.avatar} onError={() => setImageError(true)} />
           ) : (
             <View style={styles.avatarPlaceholder}>
               <Ionicons name="people" size={48} color="#007AFF" />

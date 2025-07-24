@@ -11,6 +11,7 @@ import {
     Alert,
     Animated,
     FlatList,
+    Image,
     Modal,
     Pressable,
     SafeAreaView,
@@ -38,6 +39,24 @@ const HighlightedText = ({ text = '', highlight = '' }) => {
         )
       )}
     </Text>
+  );
+};
+
+const GroupAvatar = ({ imageUrl }) => {
+  const [imageError, setImageError] = useState(false);
+  if (imageUrl && !imageError) {
+    return (
+      <Image
+        source={{ uri: imageUrl }}
+        style={styles.avatarFallback}
+        onError={() => setImageError(true)}
+      />
+    );
+  }
+  return (
+    <View style={styles.avatarFallback}>
+      <Ionicons name="people" size={28} color="#007AFF" />
+    </View>
   );
 };
 
@@ -75,8 +94,20 @@ const ChatsListScreen = () => {
         setLoading(true);
         const convos = await messageService.getConversations();
         const groupsFromApi = await groupService.getGroups();
+        // Fetch latest message for each group
+        const groupsWithLatest = await Promise.all(groupsFromApi.map(async group => {
+          try {
+            const messages = await messageService.getGroupMessages(group.id);
+            const latest = messages && messages.length > 0
+              ? messages.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))[0]
+              : null;
+            return { ...group, latestMessage: latest };
+          } catch {
+            return { ...group, latestMessage: null };
+          }
+        }));
         setConversations(convos);
-        setGroups(groupsFromApi);
+        setGroups(groupsWithLatest);
       } catch (error) {
         Alert.alert("Error", "Could not load your conversations.");
       } finally {
@@ -99,6 +130,17 @@ const ChatsListScreen = () => {
       }
     };
     fetchConversations();
+
+    // NEW: Update group latestMessage in real time
+    if (newMessage.groupId) {
+      setGroups(prevGroups =>
+        prevGroups.map(group =>
+          group.id === newMessage.groupId
+            ? { ...group, latestMessage: newMessage }
+            : group
+        )
+      );
+    }
   }, [authData]);
   useWebSocket(onMessageReceived);
 
@@ -205,17 +247,27 @@ const ChatsListScreen = () => {
             </Pressable>
           )}
           <View style={styles.avatarContainer}>
-            <View style={styles.avatarFallback}>
-              <Ionicons name="people" size={28} color="#007AFF" />
-            </View>
+            <GroupAvatar imageUrl={item.imageUrl} />
           </View>
           <View style={styles.chatInfo}>
             <View style={styles.chatHeader}>
               <Text style={styles.chatName}>{item.name}</Text>
-              {/* Optionally show last activity or member count */}
             </View>
             <View style={styles.chatFooter}>
-              <Text style={styles.lastMessage} numberOfLines={1}>Group Chat</Text>
+              {item.latestMessage ? (
+                <Text style={styles.lastMessage} numberOfLines={1}>
+                  <Text style={{ fontWeight: 'bold', color: '#007AFF' }}>{item.latestMessage.senderUsername}: </Text>
+                  {item.latestMessage.content && item.latestMessage.content.trim() !== ''
+                    ? item.latestMessage.content
+                    : item.latestMessage.imageUrl
+                      ? '[Photo]'
+                      : item.latestMessage.audioUrl
+                        ? '[Audio]'
+                        : ''}
+                </Text>
+              ) : (
+                <Text style={styles.lastMessage} numberOfLines={1}>No messages yet.</Text>
+              )}
             </View>
           </View>
         </Pressable>

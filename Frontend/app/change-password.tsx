@@ -1,7 +1,8 @@
 import { userService } from '@/services/api';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Pressable, SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import CustomModal from '../src/components/CustomModal';
 
 const ChangePasswordScreen = () => {
@@ -12,6 +13,7 @@ const ChangePasswordScreen = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successModalVisible, setSuccessModalVisible] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleSave = async () => {
     setLoading(true);
@@ -26,21 +28,78 @@ const ChangePasswordScreen = () => {
     }
   };
 
+  const minLength = 8;
+  const passwordsMatch = newPassword === confirmPassword && newPassword.length >= minLength;
+  const passwordTooShort = newPassword.length > 0 && newPassword.length < minLength;
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()}><Text style={styles.cancel}>Cancel</Text></TouchableOpacity>
         <Text style={styles.title}>Change Password</Text>
-        <TouchableOpacity onPress={handleSave} disabled={loading}><Text style={styles.save}>{loading ? 'Saving...' : 'Save'}</Text></TouchableOpacity>
+        <TouchableOpacity onPress={handleSave} disabled={loading || !passwordsMatch}>
+          <Text style={[styles.save, (!passwordsMatch || loading) && { opacity: 0.5 }]}>{loading ? 'Saving...' : 'Save'}</Text>
+        </TouchableOpacity>
       </View>
       <View style={styles.form}>
         {error ? <Text style={{ color: 'red', marginBottom: 8 }}>{error}</Text> : null}
         <Text style={styles.label}>Current Password</Text>
-        <TextInput style={styles.input} value={currentPassword} onChangeText={setCurrentPassword} placeholder="Enter current password" secureTextEntry />
+        <View style={styles.inputWithIcon}>
+          <TextInput
+            style={[styles.input, { flex: 1 }]}
+            value={currentPassword}
+            onChangeText={setCurrentPassword}
+            placeholder="Enter current password"
+            secureTextEntry={!showPassword}
+          />
+          <Pressable onPress={() => setShowPassword((v) => !v)} style={styles.eyeIcon}>
+            <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={22} color="#888" />
+          </Pressable>
+        </View>
         <Text style={styles.label}>New Password</Text>
-        <TextInput style={styles.input} value={newPassword} onChangeText={setNewPassword} placeholder="Enter new password" secureTextEntry />
+        <View style={styles.inputWithIcon}>
+          <TextInput
+            style={[styles.input, { flex: 1 }]}
+            value={newPassword}
+            onChangeText={setNewPassword}
+            placeholder="Enter new password"
+            secureTextEntry={!showPassword}
+          />
+          <Pressable onPress={() => setShowPassword((v) => !v)} style={styles.eyeIcon}>
+            <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={22} color="#888" />
+          </Pressable>
+        </View>
         <Text style={styles.label}>Confirm New Password</Text>
-        <TextInput style={styles.input} value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Confirm new password" secureTextEntry />
+        <View style={styles.inputWithIcon}>
+          <TextInput
+            style={[styles.input, { flex: 1 }]}
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            placeholder="Confirm new password"
+            secureTextEntry={!showPassword}
+          />
+          <Pressable onPress={() => setShowPassword((v) => !v)} style={styles.eyeIcon}>
+            <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={22} color="#888" />
+          </Pressable>
+        </View>
+        {confirmPassword.length > 0 && (
+          passwordsMatch ? (
+            <View style={styles.matchRow}>
+              <Ionicons name="checkmark-circle" size={18} color="#4CAF50" style={{ marginRight: 6 }} />
+              <Text style={styles.matchText}>Passwords match</Text>
+            </View>
+          ) : passwordTooShort ? (
+            <View style={styles.matchRow}>
+              <Ionicons name="alert-circle" size={18} color="#F44336" style={{ marginRight: 6 }} />
+              <Text style={[styles.matchText, { color: '#F44336' }]}>Password must be at least 8 characters</Text>
+            </View>
+          ) : (
+            <View style={styles.matchRow}>
+              <Ionicons name="close-circle" size={18} color="#F44336" style={{ marginRight: 6 }} />
+              <Text style={[styles.matchText, { color: '#F44336' }]}>Passwords do not match</Text>
+            </View>
+          )
+        )}
       </View>
       {/* Success Modal */}
       <CustomModal
@@ -102,6 +161,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
   },
+  inputWithIcon: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  eyeIcon: { padding: 8 },
+  matchRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4, marginTop: -4 },
+  matchText: { fontSize: 13, color: '#4CAF50', fontWeight: '500' },
 });
 
 export default ChangePasswordScreen; 

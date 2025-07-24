@@ -358,39 +358,38 @@ const GroupChatScreen = () => {
   };
 
   // Improved group chat header: back button, clickable group info, call buttons
-  const GroupChatHeader = () => (
-    <View style={styles.header}>
-      <Pressable style={styles.backButton} onPress={() => router.back()}>
-        <Ionicons name="chevron-back" size={24} color="#007AFF" />
-      </Pressable>
-      <Pressable style={styles.headerMain} onPress={handleGroupInfo}>
-        <View style={styles.headerAvatarContainer}>
-          {group?.imageUrl && typeof group.imageUrl === 'string' && group.imageUrl.trim() !== '' ? (
-            <Image source={{ uri: group.imageUrl }} style={styles.headerAvatar} />
-          ) : group?.name ? (
-            <View style={styles.headerAvatar}>
-              <Text style={styles.headerAvatarText}>{group.name.charAt(0).toUpperCase()}</Text>
-            </View>
-          ) : (
-            <View style={styles.headerAvatar}>
-              <Ionicons name="people" size={24} color="#007AFF" />
-            </View>
-          )}
-        </View>
-        <View style={styles.headerTitleContainer}>
-          <Text style={styles.headerTitle} numberOfLines={1}>{group?.name || groupName || 'Group Chat'}</Text>
-        </View>
-      </Pressable>
-      <View style={styles.headerActions}>
-        <Pressable style={styles.headerIcon} onPress={handleVoiceCall}>
-          <Ionicons name="call" size={24} color="#007AFF" />
+  const GroupChatHeader = () => {
+    const [imageError, setImageError] = useState(false);
+    return (
+      <View style={styles.header}>
+        <Pressable style={styles.backButton} onPress={() => router.back()}>
+          <Ionicons name="chevron-back" size={24} color="#007AFF" />
         </Pressable>
-        <Pressable style={styles.headerIcon} onPress={handleVideoCall}>
-          <Ionicons name="videocam" size={24} color="#007AFF" />
+        <Pressable style={styles.headerMain} onPress={handleGroupInfo}>
+          <View style={styles.headerAvatarContainer}>
+            {group?.imageUrl && !imageError ? (
+              <Image source={{ uri: group.imageUrl }} style={styles.headerAvatarImage} onError={() => setImageError(true)} />
+            ) : (
+              <View style={styles.headerAvatar}>
+                <Ionicons name="people" size={24} color="#007AFF" />
+              </View>
+            )}
+          </View>
+          <View style={styles.headerTitleContainer}>
+            <Text style={styles.headerTitle} numberOfLines={1}>{group?.name || groupName || 'Group Chat'}</Text>
+          </View>
         </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable style={styles.headerIcon} onPress={handleVoiceCall}>
+            <Ionicons name="call" size={24} color="#007AFF" />
+          </Pressable>
+          <Pressable style={styles.headerIcon} onPress={handleVideoCall}>
+            <Ionicons name="videocam" size={24} color="#007AFF" />
+          </Pressable>
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -541,11 +540,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  headerAvatar: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 20,
-  },
+  headerAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#eef5ff', justifyContent: 'center', alignItems: 'center' },
+  headerAvatarImage: { width: 36, height: 36, borderRadius: 18, resizeMode: 'cover', justifyContent: 'center', alignItems: 'center' },
   headerAvatarText: {
     fontSize: 18,
     color: '#007AFF',
