@@ -1,6 +1,7 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Polyline } from 'react-native-svg';
 
 interface VoiceMessageBubbleProps {
   isPlaying: boolean;
@@ -9,7 +10,11 @@ interface VoiceMessageBubbleProps {
   timestamp: string;
   isMine?: boolean;
   showCheck?: boolean;
+  waveform?: number[]; // Add waveform prop
 }
+
+const WAVEFORM_WIDTH = 90;
+const WAVEFORM_HEIGHT = 22;
 
 const formatTime = (seconds: number) => {
   const mins = Math.floor(seconds / 60);
@@ -17,46 +22,59 @@ const formatTime = (seconds: number) => {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 };
 
-const VoiceMessageBubble: React.FC<VoiceMessageBubbleProps> = ({ isPlaying, onPlayPause, duration, timestamp, isMine, showCheck }) => {
+const VoiceMessageBubble: React.FC<VoiceMessageBubbleProps> = ({ isPlaying, onPlayPause, duration, timestamp, isMine, showCheck, waveform }) => {
+  // Use real waveform if provided, else fallback to flat line
+  const points = waveform && waveform.length > 0
+    ? waveform.map((amp, i) => [
+        (i / (waveform.length - 1)) * WAVEFORM_WIDTH,
+        WAVEFORM_HEIGHT / 2 - amp * (WAVEFORM_HEIGHT / 2 - 2)
+      ])
+    : Array.from({ length: 16 }, (_, i) => [
+        (i / 15) * WAVEFORM_WIDTH,
+        WAVEFORM_HEIGHT / 2
+      ]);
+  const polylinePoints = points.map(([x, y]) => `${x},${y}`).join(' ');
+
   return (
-    <View style={[styles.voiceMessageContainer, isMine && styles.mine]}>
-      <Pressable onPress={onPlayPause} style={styles.voiceIconContainer}>
-        <Ionicons
+    <View style={[stylesW.voiceMessageContainer, isMine ? stylesW.mine : stylesW.theirs]}> 
+      <Pressable onPress={onPlayPause} style={stylesW.voiceIconContainer}>
+        <MaterialCommunityIcons
           name={isPlaying ? 'pause' : 'play'}
-          size={20}
-          color="#fff"
+          size={22}
+          color={'#2196F3'}
         />
       </Pressable>
-      <View style={styles.voiceWaveform}>
-        {[...Array(15)].map((_, index) => (
-          <View
-            key={index}
-            style={[
-              styles.voiceBar,
-              {
-                height: 4 + Math.random() * 16,
-              },
-            ]}
+      <View style={stylesW.waveformBox}>
+        <Svg width={WAVEFORM_WIDTH} height={WAVEFORM_HEIGHT} style={stylesW.waveformSvg}>
+          <Polyline
+            points={polylinePoints}
+            fill="none"
+            stroke={'#2196F3'}
+            strokeWidth={3}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            opacity={0.85}
           />
-        ))}
+        </Svg>
       </View>
-      <Text style={styles.voiceDuration}>{formatTime(duration)}</Text>
-      <Text style={styles.voiceTimestamp}>{timestamp}</Text>
-      {showCheck && isMine && (
-        <Ionicons name="checkmark-done" size={16} color="#a0cfff" style={{ marginLeft: 4 }} />
-      )}
+      <Text style={stylesW.voiceDuration}>{formatTime(duration)}</Text>
+      <View style={stylesW.metaBox}>
+        <Text style={stylesW.voiceTimestamp}>{timestamp}</Text>
+        {showCheck && isMine && (
+          <Ionicons name="checkmark-done" size={16} color="#2196F3" style={{ marginLeft: 2 }} />
+        )}
+      </View>
     </View>
   );
 };
 
-const styles = StyleSheet.create({
+const stylesW = StyleSheet.create({
   voiceMessageContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     minWidth: 150,
-    backgroundColor: '#eaf4ff',
     borderRadius: 18,
     marginBottom: 10,
     maxWidth: '80%',
@@ -68,46 +86,54 @@ const styles = StyleSheet.create({
   },
   mine: {
     alignSelf: 'flex-end',
-    backgroundColor: '#d2eaff',
+    backgroundColor: '#2196F3', // Sent bubble
+  },
+  theirs: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#EAF4FF', // Received bubble
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
   },
   voiceIconContainer: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#2196F3',
+    backgroundColor: '#fff',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
+    borderWidth: 1,
+    borderColor: '#2196F3',
+    shadowColor: '#2196F3',
+    shadowOpacity: 0.1,
     shadowRadius: 2,
-    elevation: 3,
+    elevation: 2,
   },
-  voiceWaveform: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
+  waveformBox: {
     flex: 1,
-    height: 24,
-    gap: 2,
+    marginRight: 8,
   },
-  voiceBar: {
-    width: 2.5,
-    backgroundColor: '#64B5F6',
-    borderRadius: 1.5,
+  waveformSvg: {
+    width: '100%',
   },
   voiceDuration: {
     fontSize: 14,
-    color: '#2196F3',
+    color: '#333',
     fontWeight: 'bold',
-    marginLeft: 8,
     minWidth: 40,
     textAlign: 'center',
+    marginRight: 8,
+  },
+  metaBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginLeft: 2,
+    minWidth: 48,
+    justifyContent: 'flex-end',
   },
   voiceTimestamp: {
     fontSize: 12,
     color: '#888',
-    marginLeft: 8,
   },
 });
 

@@ -36,6 +36,7 @@ public class MessageService {
         message.setImageUrl(messageDto.getImageUrl());
         message.setAudioUrl(messageDto.getAudioUrl());
         message.setTimestamp(Instant.now());
+        message.setAudioDurationMillis(messageDto.getAudioDurationMillis());
 
         return messageRepository.save(message);
     }
@@ -58,6 +59,7 @@ public class MessageService {
         dto.setImageUrl(message.getImageUrl());
         dto.setAudioUrl(message.getAudioUrl());
         dto.setTimestamp(message.getTimestamp());
+        dto.setAudioDurationMillis(message.getAudioDurationMillis());
         return dto;
     }
 

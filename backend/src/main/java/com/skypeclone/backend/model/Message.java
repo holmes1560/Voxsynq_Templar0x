@@ -28,8 +28,12 @@ public class Message {
 
     // The user who should receive the message
     @ManyToOne
-    @JoinColumn(name = "recipient_id", nullable = false)
+    @JoinColumn(name = "recipient_id", nullable = true)
     private User recipient;
+
+    @ManyToOne
+    @JoinColumn(name = "group_id", nullable = true)
+    private Group group;
 
     @Column(columnDefinition = "TEXT", nullable = true)
     private String content;
@@ -39,6 +43,9 @@ public class Message {
 
     @Column(name = "audio_url", columnDefinition = "TEXT", nullable = true)
     private String audioUrl;
+
+    @Column(name = "audio_duration_millis", nullable = true)
+    private Long audioDurationMillis;
 
     @Column(nullable = false)
     private Instant timestamp;

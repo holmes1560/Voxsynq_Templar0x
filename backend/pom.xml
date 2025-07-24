@@ -112,6 +112,14 @@
 			<version>0.11.5</version> <!-- Check for latest version -->
 			<scope>runtime</scope>
 		</dependency>
+
+		<!-- Lombok for DTOs and Entities -->
+		<dependency>
+			<groupId>org.projectlombok</groupId>
+			<artifactId>lombok</artifactId>
+			<version>1.18.30</version>
+			<scope>provided</scope>
+		</dependency>
 	</dependencies>
 
 <!--	<build>-->

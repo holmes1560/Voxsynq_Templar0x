@@ -15,4 +15,5 @@ public class MessageDto {
     private String imageUrl;
     private String audioUrl;
     private Instant timestamp;
+    private Long audioDurationMillis;
 }

@@ -1,7 +1,7 @@
-import { Ionicons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Line } from 'react-native-svg';
+import Svg, { Polyline } from 'react-native-svg';
 
 interface AudioPreviewBarProps {
   duration: number;
@@ -22,8 +22,8 @@ const formatMillis = (ms?: number) => {
   return `${min}:${sec.toString().padStart(2, '0')}`;
 };
 
-const WAVEFORM_WIDTH = 180;
-const WAVEFORM_HEIGHT = 18;
+const WAVEFORM_WIDTH = 160;
+const WAVEFORM_HEIGHT = 28;
 const WAVEFORM_POINTS = 32;
 
 function generateDottedWaveform(points = WAVEFORM_POINTS) {
@@ -45,86 +45,109 @@ const AudioPreviewBar: React.FC<AudioPreviewBarProps> = ({
   waveform,
   progress = 0,
 }) => {
-  // The waveform is now a single, straight, horizontal dotted line
-  const centerY = WAVEFORM_HEIGHT / 2;
+  // Use real waveform if provided, else fallback to flat line
+  const points = waveform && waveform.length > 0
+    ? waveform.map((amp, i) => [
+        (i / (waveform.length - 1)) * WAVEFORM_WIDTH,
+        WAVEFORM_HEIGHT / 2 - amp * (WAVEFORM_HEIGHT / 2 - 2)
+      ])
+    : Array.from({ length: WAVEFORM_POINTS }, (_, i) => [
+        (i / (WAVEFORM_POINTS - 1)) * WAVEFORM_WIDTH,
+        WAVEFORM_HEIGHT / 2
+      ]);
+  const polylinePoints = points.map(([x, y]) => `${x},${y}`).join(' ');
 
   return (
-    <View style={styles.container}>
-      <View style={styles.innerBox}>
-        <Pressable style={styles.circleButton} onPress={onCancel}>
-          <Ionicons name="close" size={28} color="#2196F3" />
-        </Pressable>
-        <View style={styles.centerColumn}>
-          <Text style={styles.timer}>{formatMillis(duration)}</Text>
-          <Svg width={WAVEFORM_WIDTH} height={WAVEFORM_HEIGHT} style={styles.waveformSvg}>
-            <Line
-              x1={0}
-              y1={centerY}
-              x2={WAVEFORM_WIDTH}
-              y2={centerY}
-              stroke="#2196F3"
-              strokeWidth={2}
-              strokeDasharray="4,8"
-              strokeLinecap="round"
-              opacity={0.5}
-            />
-          </Svg>
-        </View>
-        <Pressable style={styles.circleButton} onPress={onPlayPause}>
-          <Ionicons name={isPlaying ? 'pause' : 'play'} size={28} color="#2196F3" />
-        </Pressable>
-        <Pressable style={styles.circleButton} onPress={onSend} disabled={isUploading}>
-          <Ionicons name="arrow-forward" size={28} color="#2196F3" />
-        </Pressable>
+    <View style={stylesW.container}>
+      <Pressable style={stylesW.circleButton} onPress={onPlayPause}>
+        <MaterialCommunityIcons name={isPlaying ? 'pause' : 'play'} size={28} color="#2196F3" />
+      </Pressable>
+      <View style={stylesW.waveformBox}>
+        <Svg width={WAVEFORM_WIDTH} height={WAVEFORM_HEIGHT}>
+          <Polyline
+            points={polylinePoints}
+            fill="none"
+            stroke="#2196F3"
+            strokeWidth={3}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            opacity={0.85}
+          />
+        </Svg>
+        <Text style={stylesW.timer}>{formatMillis(duration)}</Text>
       </View>
+      <Pressable style={stylesW.circleButtonSend} onPress={onSend} disabled={isUploading}>
+        <MaterialCommunityIcons name="send" size={26} color="#fff" />
+      </Pressable>
+      <Pressable style={stylesW.circleButtonTrash} onPress={onCancel}>
+        <MaterialCommunityIcons name="trash-can-outline" size={26} color="#F44336" />
+      </Pressable>
     </View>
   );
 };
 
-const styles = StyleSheet.create({
+const stylesW = StyleSheet.create({
   container: {
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 32,
-  },
-  innerBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f5fbff',
-    borderRadius: 20,
-    paddingVertical: 24,
-    paddingHorizontal: 18,
-    width: 340,
+    backgroundColor: '#fff',
+    borderRadius: 24,
+    padding: 10,
+    margin: 8,
     justifyContent: 'space-between',
-    shadowColor: 'transparent',
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   circleButton: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    borderWidth: 2,
-    borderColor: '#2196F3',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'transparent',
+    backgroundColor: '#EAF4FF',
+    borderWidth: 1,
+    borderColor: '#2196F3',
     marginHorizontal: 4,
   },
-  centerColumn: {
-    flex: 1,
+  circleButtonSend: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#2196F3',
+    marginHorizontal: 4,
+    shadowColor: '#2196F3',
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  circleButtonTrash: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#F44336',
+    marginHorizontal: 4,
+  },
+  waveformBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     marginHorizontal: 8,
   },
   timer: {
     fontSize: 16,
     color: '#2196F3',
     fontWeight: '500',
-    marginBottom: 2,
+    marginLeft: 10,
+    minWidth: 48,
     textAlign: 'center',
-  },
-  waveformSvg: {
-    marginTop: 2,
   },
 });
 

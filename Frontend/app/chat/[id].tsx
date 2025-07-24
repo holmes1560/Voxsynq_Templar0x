@@ -4,6 +4,7 @@ import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useCallSignal } from '@/context/CallSignalContext';
 import { callService, fileService, messageService } from '@/services/api';
+import { useWebSocket } from '@/services/useWebSocket';
 import { useActionSheet } from '@expo/react-native-action-sheet';
 import { Ionicons } from "@expo/vector-icons";
 import { Audio } from 'expo-av';
@@ -13,6 +14,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
+    Dimensions,
     FlatList,
     Image,
     KeyboardAvoidingView,
@@ -27,6 +29,12 @@ import {
 import ImageViewing from 'react-native-image-viewing';
 
 type ChatMessage = any;
+
+const MAX_RECORDING_DURATION = 60000; // 60 seconds
+const PROGRESS_BAR_COLOR = '#2196F3';
+const PROGRESS_BAR_BG = '#e0e0e0';
+const PROGRESS_BAR_HEIGHT = 4;
+const SCREEN_WIDTH = Dimensions.get('window').width;
 
 const ChatDetailScreen = () => {
   const router = useRouter();
@@ -62,6 +70,25 @@ const ChatDetailScreen = () => {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
   const { isConnected, sendCallSignal } = useCallSignal();
+
+  // Move onMessageReceived definition here
+  const onMessageReceived = useCallback((newMessage: ChatMessage) => {
+    setMessages(previousMessages => {
+        const isOptimisticDuplicate =
+            newMessage.senderId === Number(authData?.user?.id) &&
+            previousMessages.some(msg => msg.id.toString().startsWith('temp-') && msg.content === newMessage.content);
+
+        if (isOptimisticDuplicate) {
+            return previousMessages.map(msg =>
+                (msg.id.toString().startsWith('temp-') && msg.content === newMessage.content) ? newMessage : msg
+            );
+        } else {
+            return [newMessage, ...previousMessages];
+        }
+    });
+  }, [authData]);
+
+  const { isConnected: wsConnected, sendMessage } = useWebSocket(onMessageReceived);
 
   // Cleanup sound on unmount
   useEffect(() => {
@@ -233,18 +260,40 @@ const ChatDetailScreen = () => {
   const sendAudio = async () => {
     if (!recordedUri) return;
     setIsUploading(true);
+    let durationMillis = 0;
+    try {
+      // Get audio duration
+      const { sound } = await Audio.Sound.createAsync({ uri: recordedUri });
+      const status = await sound.getStatusAsync();
+      durationMillis = status.durationMillis || 0;
+      await sound.unloadAsync();
+    } catch (e) {
+      durationMillis = 0;
+    }
+    const optimisticMessage = {
+      id: `temp-audio-${Date.now()}`,
+      audioUrl: recordedUri,
+      content: null,
+      senderId: Number(authData?.user?.id),
+      timestamp: new Date().toISOString(),
+      audioDurationMillis: durationMillis,
+    };
+    setMessages(prev => [optimisticMessage, ...prev]);
     try {
       const uploadedUrl = await fileService.upload(recordedUri);
-      sendCallSignal({
+      sendMessage({
         content: null,
         audioUrl: uploadedUrl,
+        imageUrl: null,
         recipientId: contactId,
         recipientUsername: contactName,
+        audioDurationMillis: durationMillis,
       });
       setIsPreviewing(false);
       setRecordedUri(null);
     } catch (e) {
       Alert.alert('Upload Failed', 'Could not upload audio.');
+      setMessages(prev => prev.filter(msg => msg.id !== optimisticMessage.id));
     } finally {
       setIsUploading(false);
     }
@@ -259,22 +308,6 @@ const ChatDetailScreen = () => {
     return `${min}:${sec.toString().padStart(2, '0')}`;
   };
 
-  const onMessageReceived = useCallback((newMessage: ChatMessage) => {
-    setMessages(previousMessages => {
-        const isOptimisticDuplicate =
-            newMessage.senderId === Number(authData?.user?.id) &&
-            previousMessages.some(msg => msg.id.toString().startsWith('temp-') && msg.content === newMessage.content);
-
-        if (isOptimisticDuplicate) {
-            return previousMessages.map(msg =>
-                (msg.id.toString().startsWith('temp-') && msg.content === newMessage.content) ? newMessage : msg
-            );
-        } else {
-            return [newMessage, ...previousMessages];
-        }
-    });
-  }, [authData]);
-
   useEffect(() => {
     if (contactId && authData) {
       setLoadingHistory(true);
@@ -285,7 +318,7 @@ const ChatDetailScreen = () => {
     }
   }, [contactId, authData]);
 
-  const sendMessage = () => {
+  const sendMessageHandler = () => {
     if (inputText.trim().length === 0 || !contactId || !contactName || !authData?.user) {
       return;
     }
@@ -299,7 +332,7 @@ const ChatDetailScreen = () => {
 
     setMessages(prev => [optimisticMessage, ...prev]);
 
-    sendCallSignal({
+    sendMessage({
       content: inputText,
       recipientId: contactId,
       recipientUsername: contactName,
@@ -367,9 +400,10 @@ const ChatDetailScreen = () => {
     setIsUploading(true);
     try {
       const uploadedUrl = await fileService.upload(selectedImageUri);
-      sendCallSignal({
+      sendMessage({
         content: null,
         imageUrl: uploadedUrl,
+        audioUrl: null,
         recipientId: contactId,
         recipientUsername: contactName,
       });
@@ -402,7 +436,12 @@ const ChatDetailScreen = () => {
             <Text style={styles.audioTimer}>
               {playingAudioId === message.id && audioStatus?.positionMillis
                 ? formatMillis(audioStatus.positionMillis)
-                : formatMillis(audioDurations[message.id] || message.durationMillis || 0)}
+                : formatMillis(
+                    message.audioDurationMillis ||
+                    audioDurations[message.id] ||
+                    message.durationMillis ||
+                    0
+                  )}
             </Text>
             {/* Add waveform here later */}
             <View style={{ flex: 1 }} />
@@ -424,6 +463,25 @@ const ChatDetailScreen = () => {
             {isMyMessage && (
               <Ionicons name="checkmark-done" size={14} color="#a0cfff" style={styles.readIcon}/>
             )}
+          </View>
+        )}
+        {isAudio && (
+          <View style={{ width: 120, marginTop: 4 }}>
+            <View style={{
+              width: '100%',
+              height: PROGRESS_BAR_HEIGHT,
+              backgroundColor: PROGRESS_BAR_BG,
+              borderRadius: 2,
+              overflow: 'hidden',
+            }}>
+              <View style={{
+                width: `${Math.min(100, playingAudioId === message.id && audioStatus?.positionMillis && (message.audioDurationMillis || audioDurations[message.id] || message.durationMillis)
+                  ? (audioStatus.positionMillis / (message.audioDurationMillis || audioDurations[message.id] || message.durationMillis)) * 100
+                  : 0)}%`,
+                height: '100%',
+                backgroundColor: PROGRESS_BAR_COLOR,
+              }} />
+            </View>
           </View>
         )}
       </Pressable>
@@ -559,7 +617,25 @@ const ChatDetailScreen = () => {
                 onStop={() => handleMicPress()}
                 onCancel={cancelRecording}
                 isUploading={isUploading}
-              />
+              >
+                {isRecording && (
+                  <View style={{ marginVertical: 8 }}>
+                    <View style={{
+                      width: '100%',
+                      height: PROGRESS_BAR_HEIGHT,
+                      backgroundColor: PROGRESS_BAR_BG,
+                      borderRadius: 2,
+                      overflow: 'hidden',
+                    }}>
+                      <View style={{
+                        width: `${Math.min(100, (recordingDuration / MAX_RECORDING_DURATION) * 100)}%`,
+                        height: '100%',
+                        backgroundColor: PROGRESS_BAR_COLOR,
+                      }} />
+                    </View>
+                  </View>
+                )}
+              </AudioRecorderBar>
             ) : (
               <>
                 <Pressable
@@ -580,7 +656,7 @@ const ChatDetailScreen = () => {
                   multiline
                 />
                 {inputText.trim().length > 0 && (
-                  <Pressable style={styles.sendButton} onPress={sendMessage}>
+                  <Pressable style={styles.sendButton} onPress={sendMessageHandler}>
                     <Ionicons name="send" size={20} color="#fff" />
                   </Pressable>
                 )}
