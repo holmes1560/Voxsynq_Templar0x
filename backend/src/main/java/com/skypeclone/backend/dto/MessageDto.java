@@ -16,4 +16,5 @@ public class MessageDto {
     private String audioUrl;
     private Instant timestamp;
     private Long audioDurationMillis;
+    private Long groupId;
 }

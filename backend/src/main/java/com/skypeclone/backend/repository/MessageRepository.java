@@ -1,11 +1,12 @@
 package com.skypeclone.backend.repository;
 
-import com.skypeclone.backend.model.Message;
+import java.util.List;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
+import com.skypeclone.backend.model.Message;
 
 @Repository
 public interface MessageRepository extends JpaRepository<Message, Long> {
@@ -32,5 +33,6 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
             "AND m.timestamp = latest.max_timestamp", nativeQuery = true)
     List<Message> findLatestMessageForEachConversation(Long userId);
 
+    List<Message> findByGroupIdOrderByTimestampDesc(Long groupId);
 
 }

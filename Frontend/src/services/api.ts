@@ -57,8 +57,10 @@ export const userService = {
 };
 
 export const messageService = {
-   getChatHistory: (otherUserId: number) => request(`/messages/history/${otherUserId}`, 'GET'),
-   getConversations: () => request('/messages/conversations', 'GET'),
+  getChatHistory: (otherUserId: number) => request(`/messages/history/${otherUserId}`, 'GET'),
+  getConversations: () => request('/messages/conversations', 'GET'),
+  getGroupMessages: (groupId: number) => request(`/messages/group/${groupId}`, 'GET'),
+  sendGroupMessage: (groupId: number, message: any) => request(`/messages/group/${groupId}`, 'POST', message),
 };
 
 // File upload service
@@ -93,4 +95,15 @@ export const fileService = {
 export const callService = {
   getCallHistory: (userId: string | number) => request(`/calls/history?userId=${userId}`, 'GET'),
   startCall: (callerId: string | number, calleeId: string | number, type: 'VOICE' | 'VIDEO') => request('/calls/start', 'POST', { callerId, calleeId, type }),
+};
+
+export const groupService = {
+  createGroup: (data: { name: string; imageUrl?: string; memberIds: number[] }) => request('/groups/create', 'POST', data),
+  getGroups: () => request('/groups', 'GET'),
+  getGroup: (groupId: number) => request(`/groups/${groupId}`, 'GET'),
+  getGroupMembers: (groupId: number) => request(`/groups/${groupId}/members`, 'GET'),
+  addMember: (groupId: number, userId: number) => request(`/groups/${groupId}/add-member/${userId}`, 'POST'),
+  removeMember: (groupId: number, userId: number) => request(`/groups/${groupId}/remove-member/${userId}`, 'DELETE'),
+  updateGroup: (groupId: number, data: { name?: string; imageUrl?: string }) => request(`/groups/${groupId}`, 'PUT', data),
+  deleteGroup: (groupId: number) => request(`/groups/${groupId}`, 'DELETE'),
 };

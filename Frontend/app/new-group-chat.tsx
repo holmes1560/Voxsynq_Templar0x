@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet, TextInput, FlatList, Image, ActivityIndicator, Alert, SafeAreaView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons'; // Must be a slash '/'
-import { useRouter, Stack } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import { Stack, useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Image, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 // NEW: Import our working API and auth services
-import { userService } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
+import { fileService, groupService, userService } from '@/services/api';
 
 const NewGroupChatScreen = () => {
   const router = useRouter();
@@ -78,22 +78,24 @@ const NewGroupChatScreen = () => {
   // Condition to enable the create button
   const canCreate = groupName.trim().length > 1 && selectedUsers.length > 0;
 
-  // --- MODIFIED LOGIC: We will just log the data for now ---
-  const handleCreateGroup = () => {
+  // --- MODIFIED LOGIC: Call backend API to create group ---
+  const handleCreateGroup = async () => {
     if (!canCreate) return;
-
-    const selectedUserIds = selectedUsers.map(u => u.id);
-    console.log("--- Creating Group ---");
-    console.log("Group Name:", groupName);
-    console.log("Group Image URI:", groupImage);
-    console.log("Selected User IDs:", selectedUserIds);
-
-    Alert.alert("Group Created (Placeholder)",
-      `Name: ${groupName}\nMembers: ${selectedUsers.map(u => u.username).join(', ')}`,
-      [ { text: 'OK', onPress: () => router.push('/(tabs)/chats') }]
-    );
-    // TODO: In the future, we will make a backend API call here.
-    // The data we've logged is what we'll send to the backend.
+    try {
+      let imageUrl = undefined;
+      if (groupImage) {
+        imageUrl = await fileService.upload(groupImage);
+      }
+      const selectedUserIds = selectedUsers.map(u => u.id);
+      const group = await groupService.createGroup({
+        name: groupName,
+        imageUrl,
+        memberIds: selectedUserIds,
+      });
+      Alert.alert("Group Created!", `Name: ${group.name}\nMembers: ${group.memberIds.length}`,[{ text: 'OK', onPress: () => router.replace(`/group-info?groupId=${group.id}`) }]);
+    } catch (e) {
+      Alert.alert('Error', e.message || 'Failed to create group.');
+    }
   };
 
   return (

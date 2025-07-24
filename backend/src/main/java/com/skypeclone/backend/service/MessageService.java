@@ -1,6 +1,7 @@
 package com.skypeclone.backend.service;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -9,8 +10,10 @@ import org.springframework.stereotype.Service;
 
 import com.skypeclone.backend.dto.MessageDto;
 import com.skypeclone.backend.exception.ResourceNotFoundException;
+import com.skypeclone.backend.model.Group;
 import com.skypeclone.backend.model.Message;
 import com.skypeclone.backend.model.User;
+import com.skypeclone.backend.repository.GroupRepository;
 import com.skypeclone.backend.repository.MessageRepository;
 import com.skypeclone.backend.repository.UserRepository;
 
@@ -21,6 +24,8 @@ public class MessageService {
     private MessageRepository messageRepository;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private GroupRepository groupRepository;
 
     public Message saveMessage(MessageDto messageDto) {
         User sender = userRepository.findById(messageDto.getSenderId())
@@ -53,8 +58,18 @@ public class MessageService {
         dto.setId(message.getId());
         dto.setSenderId(message.getSender().getId());
         dto.setSenderUsername(message.getSender().getUsername());
-        dto.setRecipientId(message.getRecipient().getId());
-        dto.setRecipientUsername(message.getRecipient().getUsername());
+        if (message.getRecipient() != null) {
+            dto.setRecipientId(message.getRecipient().getId());
+            dto.setRecipientUsername(message.getRecipient().getUsername());
+        } else {
+            dto.setRecipientId(null);
+            dto.setRecipientUsername(null);
+        }
+        if (message.getGroup() != null) {
+            dto.setGroupId(message.getGroup().getId());
+        } else {
+            dto.setGroupId(null);
+        }
         dto.setContent(message.getContent());
         dto.setImageUrl(message.getImageUrl());
         dto.setAudioUrl(message.getAudioUrl());
@@ -70,5 +85,31 @@ public class MessageService {
                 .stream()
                 .map(this::convertToDto)
                 .collect(Collectors.toList());
+    }
+
+    public List<MessageDto> getGroupMessages(Long groupId) {
+        List<Message> messages = messageRepository.findByGroupIdOrderByTimestampDesc(groupId);
+        List<MessageDto> dtos = new ArrayList<>();
+        for (Message m : messages) {
+            dtos.add(convertToDto(m));
+        }
+        return dtos;
+    }
+
+    public MessageDto saveGroupMessage(Long groupId, MessageDto messageDto) {
+        User sender = userRepository.findById(messageDto.getSenderId())
+                .orElseThrow(() -> new ResourceNotFoundException("Sender not found with id: " + messageDto.getSenderId()));
+        Group group = groupRepository.findById(groupId)
+                .orElseThrow(() -> new ResourceNotFoundException("Group not found with id: " + groupId));
+        Message message = new Message();
+        message.setSender(sender);
+        message.setGroup(group);
+        message.setContent(messageDto.getContent());
+        message.setImageUrl(messageDto.getImageUrl());
+        message.setAudioUrl(messageDto.getAudioUrl());
+        message.setTimestamp(java.time.Instant.now());
+        message.setAudioDurationMillis(messageDto.getAudioDurationMillis());
+        Message saved = messageRepository.save(message);
+        return convertToDto(saved);
     }
 }

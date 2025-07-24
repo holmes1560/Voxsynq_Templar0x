@@ -1,6 +1,7 @@
 import { AuthProvider, useAuth } from '@/context/AuthContext'; // Make sure this path is correct!
 import { CallSignalContext } from '@/context/CallSignalContext';
 import { EndedCallContext } from '@/context/EndedCallContext';
+import { GroupProvider } from '@/context/GroupContext';
 import { SwitchToVideoContext } from '@/context/SwitchToVideoContext';
 import { useCallWebSocket } from '@/services/useWebSocket';
 import { ActionSheetProvider } from '@expo/react-native-action-sheet';
@@ -148,41 +149,43 @@ const InitialLayout = () => {
   }
 
   return (
-    <CallSignalContext.Provider value={{ sendCallSignal }}>
-      <EndedCallContext.Provider value={{ endedCallId }}>
-        <SwitchToVideoContext.Provider value={{ switchToVideo, setSwitchToVideo }}>
-          <>
-            <Modal visible={!!incomingCall} transparent animationType="fade">
-              <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' }}>
-                <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 32, alignItems: 'center' }}>
-                  <Text style={{ fontSize: 22, fontWeight: 'bold', marginBottom: 12 }}>Incoming Call</Text>
-                  <Text style={{ fontSize: 18, marginBottom: 24 }}>{incomingCall?.fromUserName || 'Unknown Caller'}</Text>
-                  <View style={{ flexDirection: 'row', gap: 24 }}>
-                    <Pressable onPress={handleAcceptCall} style={{ backgroundColor: '#4CAF50', padding: 16, borderRadius: 32, marginRight: 16 }}>
-                      <Text style={{ color: '#fff', fontWeight: 'bold' }}>Accept</Text>
-                    </Pressable>
-                    <Pressable onPress={handleRejectCall} style={{ backgroundColor: '#F44336', padding: 16, borderRadius: 32 }}>
-                      <Text style={{ color: '#fff', fontWeight: 'bold' }}>Reject</Text>
-                    </Pressable>
+    <GroupProvider>
+      <CallSignalContext.Provider value={{ sendCallSignal }}>
+        <EndedCallContext.Provider value={{ endedCallId }}>
+          <SwitchToVideoContext.Provider value={{ switchToVideo, setSwitchToVideo }}>
+            <>
+              <Modal visible={!!incomingCall} transparent animationType="fade">
+                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' }}>
+                  <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 32, alignItems: 'center' }}>
+                    <Text style={{ fontSize: 22, fontWeight: 'bold', marginBottom: 12 }}>Incoming Call</Text>
+                    <Text style={{ fontSize: 18, marginBottom: 24 }}>{incomingCall?.fromUserName || 'Unknown Caller'}</Text>
+                    <View style={{ flexDirection: 'row', gap: 24 }}>
+                      <Pressable onPress={handleAcceptCall} style={{ backgroundColor: '#4CAF50', padding: 16, borderRadius: 32, marginRight: 16 }}>
+                        <Text style={{ color: '#fff', fontWeight: 'bold' }}>Accept</Text>
+                      </Pressable>
+                      <Pressable onPress={handleRejectCall} style={{ backgroundColor: '#F44336', padding: 16, borderRadius: 32 }}>
+                        <Text style={{ color: '#fff', fontWeight: 'bold' }}>Reject</Text>
+                      </Pressable>
+                    </View>
                   </View>
                 </View>
-              </View>
-            </Modal>
-            <Stack screenOptions={{ headerShown: false }}>
-              {/* Define the main groups of screens. The useEffect above will switch between them. */}
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="(auth)" />
+              </Modal>
+              <Stack screenOptions={{ headerShown: false }}>
+                {/* Define the main groups of screens. The useEffect above will switch between them. */}
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="(auth)" />
 
-              {/* Define other screens that can be displayed on top of the entire app */}
-              <Stack.Screen name="contactInfo" options={{ presentation: 'modal', headerShown: true, title: '' }}/>
-              <Stack.Screen name="chat/[id]" />
+                {/* Define other screens that can be displayed on top of the entire app */}
+                <Stack.Screen name="contactInfo" options={{ presentation: 'modal', headerShown: true, title: '' }}/>
+                <Stack.Screen name="chat/[id]" />
 
-              {/* You can add other top-level modal screens here as needed, like `new-call` etc. */}
-            </Stack>
-          </>
-        </SwitchToVideoContext.Provider>
-      </EndedCallContext.Provider>
-    </CallSignalContext.Provider>
+                {/* You can add other top-level modal screens here as needed, like `new-call` etc. */}
+              </Stack>
+            </>
+          </SwitchToVideoContext.Provider>
+        </EndedCallContext.Provider>
+      </CallSignalContext.Provider>
+    </GroupProvider>
   );
 };
 

@@ -1,7 +1,10 @@
 package com.skypeclone.backend.controller;
 
+import java.util.List;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -16,6 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.skypeclone.backend.dto.CreateGroupRequest;
 import com.skypeclone.backend.dto.GroupDto;
+import com.skypeclone.backend.model.User;
+import com.skypeclone.backend.repository.GroupMemberRepository;
 import com.skypeclone.backend.security.services.UserDetailsImpl;
 import com.skypeclone.backend.service.GroupService;
 
@@ -25,6 +30,12 @@ import com.skypeclone.backend.service.GroupService;
 public class GroupController {
     @Autowired
     private GroupService groupService;
+    @Autowired
+    private SimpMessagingTemplate messagingTemplate;
+    @Autowired
+    private GroupMemberRepository groupMemberRepository;
+    @Autowired
+    private com.skypeclone.backend.repository.UserRepository userRepository;
 
     @PostMapping("/create")
     public ResponseEntity<GroupDto> createGroup(@RequestBody CreateGroupRequest request) {
@@ -72,6 +83,15 @@ public class GroupController {
         UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
         Long userId = userDetails.getId();
         GroupDto updated = groupService.updateGroup(groupId, groupDto.getName(), groupDto.getImageUrl(), userId);
+
+        // Broadcast updated group info to all group members
+        List<com.skypeclone.backend.model.GroupMember> members = groupMemberRepository.findAllByGroupId(groupId);
+        for (com.skypeclone.backend.model.GroupMember member : members) {
+            User user = member.getUser();
+            String destination = "/topic/group." + user.getUsername();
+            messagingTemplate.convertAndSend(destination, updated);
+        }
+
         return ResponseEntity.ok(updated);
     }
 

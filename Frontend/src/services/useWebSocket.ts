@@ -51,7 +51,7 @@ export const useWebSocket = (onMessageReceived: (message: any) => void) => {
         setIsConnected(false);
       }
     };
-  }, [authData, onMessageReceived]);
+  }, [authData?.user?.username, onMessageReceived]);
 
   const sendMessage = (messagePayload: { content: string; recipientId: string; recipientUsername: string; }) => {
     if (stompClientRef.current?.connected && authData?.user) {
@@ -69,6 +69,31 @@ export const useWebSocket = (onMessageReceived: (message: any) => void) => {
   };
 
   return { isConnected, sendMessage };
+};
+
+// New: Hook for real-time group info updates
+export const useGroupWebSocket = (onGroupUpdate: (group: any) => void) => {
+  const { authData } = useAuth();
+  useEffect(() => {
+    if (!authData?.user?.username) return;
+    const client = new Client({
+      brokerURL: WEBSOCKET_URL,
+      webSocketFactory: () => new SockJS(WEBSOCKET_URL),
+      reconnectDelay: 5000,
+    });
+    client.onConnect = () => {
+      const myUsername = authData.user.username;
+      const groupDestination = `/topic/group.${myUsername}`;
+      client.subscribe(groupDestination, (message) => {
+        const groupUpdate = JSON.parse(message.body);
+        onGroupUpdate(groupUpdate);
+      });
+    };
+    client.activate();
+    return () => {
+      if (client?.active) client.deactivate();
+    };
+  }, [authData?.user?.username, onGroupUpdate]);
 };
 
 // New generic WebSocket hook for arbitrary topics and sending

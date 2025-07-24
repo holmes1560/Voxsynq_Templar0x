@@ -1,7 +1,8 @@
 import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
-import { messageService } from '@/services/api';
-import { useWebSocket } from '@/services/useWebSocket';
+import { useGroups, useSetGroups, useUpdateGroup } from '@/context/GroupContext';
+import { groupService, messageService } from '@/services/api';
+import { useGroupWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -44,10 +45,14 @@ const HighlightedText = ({ text = '', highlight = '' }) => {
 const ChatsListScreen = () => {
   const router = useRouter();
   const { authData } = useAuth();
+  const groups = useGroups();
+  const setGroups = useSetGroups();
+  const updateGroup = useUpdateGroup();
 
   // --- STATE MANAGEMENT: Merged from both versions ---
   // State from our working version
   const [conversations, setConversations] = useState([]);
+  const [groupChats, setGroupChats] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // UI state from the new version
@@ -69,7 +74,9 @@ const ChatsListScreen = () => {
       try {
         setLoading(true);
         const convos = await messageService.getConversations();
+        const groupsFromApi = await groupService.getGroups();
         setConversations(convos);
+        setGroups(groupsFromApi);
       } catch (error) {
         Alert.alert("Error", "Could not load your conversations.");
       } finally {
@@ -94,6 +101,11 @@ const ChatsListScreen = () => {
     fetchConversations();
   }, [authData]);
   useWebSocket(onMessageReceived);
+
+  // Listen for real-time group info updates
+  useGroupWebSocket((groupUpdate) => {
+    updateGroup(groupUpdate);
+  });
 
   // --- UI LOGIC & ANIMATIONS: Kept from the new version ---
   useEffect(() => {
@@ -160,9 +172,55 @@ const ChatsListScreen = () => {
     });
   }, [searchText, conversations, authData]);
 
+  const filteredGroupChats = useMemo(() => {
+    if (!searchText.trim()) return groups;
+    const lowerSearch = searchText.toLowerCase();
+    return groups.filter(group => group.name.toLowerCase().includes(lowerSearch));
+  }, [searchText, groups]);
+
   // --- RENDER ITEM: Kept beautiful UI, adapted logic to our data structure ---
   const renderChatItem = ({ item }) => {
     if (!authData?.user) return null;
+    // If this is a group chat, render differently
+    if (item.isGroup) {
+      const isSelected = selectedChats.has('group-' + item.id);
+      return (
+        <Pressable
+          style={[styles.chatItem, isSelected && styles.chatItemSelectionMode]}
+          onPress={() => {
+            if (selectionMode) {
+              handleChatSelect('group-' + item.id);
+            } else {
+              router.push({ pathname: `/group-chat`, params: { groupId: item.id, groupName: item.name } });
+            }
+          }}
+          onLongPress={() => handleLongPress('group-' + item.id)}
+        >
+          {selectionMode && (
+            <Pressable
+              style={[styles.selectionCircle, isSelected && styles.selectionCircleSelected]}
+              onPress={() => handleChatSelect('group-' + item.id)}
+            >
+              {isSelected && <Ionicons name="checkmark" size={16} color="#fff" />}
+            </Pressable>
+          )}
+          <View style={styles.avatarContainer}>
+            <View style={styles.avatarFallback}>
+              <Ionicons name="people" size={28} color="#007AFF" />
+            </View>
+          </View>
+          <View style={styles.chatInfo}>
+            <View style={styles.chatHeader}>
+              <Text style={styles.chatName}>{item.name}</Text>
+              {/* Optionally show last activity or member count */}
+            </View>
+            <View style={styles.chatFooter}>
+              <Text style={styles.lastMessage} numberOfLines={1}>Group Chat</Text>
+            </View>
+          </View>
+        </Pressable>
+      );
+    }
 
     // Determine the "other user" from the conversation data
     const otherUser = item.senderId === authData.user.id
@@ -235,6 +293,12 @@ const ChatsListScreen = () => {
     );
   }
 
+  // Merge group chats and conversations for display
+  const mergedChats = [
+    ...filteredGroupChats.map(g => ({ ...g, isGroup: true })),
+    ...filteredConversations
+  ];
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Header with Selection Mode logic */}
@@ -283,9 +347,9 @@ const ChatsListScreen = () => {
 
       {/* Main List */}
       <FlatList
-        data={toggleSearch ? filteredConversations : conversations}
+        data={toggleSearch ? mergedChats : mergedChats}
         renderItem={renderChatItem}
-        keyExtractor={item => item.id.toString()}
+        keyExtractor={item => item.isGroup ? `group-${item.id}` : item.id.toString()}
         contentContainerStyle={styles.listContent}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={<View style={{ flex: 1, alignItems: 'center', paddingTop: 50}}><Text>No conversations yet.</Text></View>}

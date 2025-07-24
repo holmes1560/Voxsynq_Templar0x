@@ -2,6 +2,7 @@ package com.skypeclone.backend.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -32,22 +33,17 @@ public class GroupService {
         group.setCreatedBy(creator);
         group = groupRepository.save(group);
 
+        // Use a Set to ensure unique user IDs, always include creator
+        Set<Long> uniqueMemberIds = new java.util.HashSet<>(request.getMemberIds());
+        uniqueMemberIds.add(creatorId);
         List<Long> memberIds = new ArrayList<>();
-        for (Long userId : request.getMemberIds()) {
+        for (Long userId : uniqueMemberIds) {
             User user = userRepository.findById(userId).orElseThrow();
             GroupMember member = new GroupMember();
             member.setGroup(group);
             member.setUser(user);
             groupMemberRepository.save(member);
             memberIds.add(userId);
-        }
-        // Add creator as a member if not already
-        if (!memberIds.contains(creatorId)) {
-            GroupMember creatorMember = new GroupMember();
-            creatorMember.setGroup(group);
-            creatorMember.setUser(creator);
-            groupMemberRepository.save(creatorMember);
-            memberIds.add(creatorId);
         }
         GroupDto dto = new GroupDto();
         dto.setId(group.getId());
@@ -72,7 +68,8 @@ public class GroupService {
                 dto.setCreatedById(group.getCreatedBy().getId());
                 dto.setCreatedAt(group.getCreatedAt());
                 List<Long> memberIds = new ArrayList<>();
-                for (GroupMember m : group.getMembers()) {
+                List<GroupMember> groupMembers = groupMemberRepository.findAllByGroupId(group.getId());
+                for (GroupMember m : groupMembers) {
                     memberIds.add(m.getUser().getId());
                 }
                 dto.setMemberIds(memberIds);
@@ -90,8 +87,9 @@ public class GroupService {
         dto.setImageUrl(group.getImageUrl());
         dto.setCreatedById(group.getCreatedBy().getId());
         dto.setCreatedAt(group.getCreatedAt());
+        List<GroupMember> members = groupMemberRepository.findAllByGroupId(groupId);
         List<Long> memberIds = new ArrayList<>();
-        for (GroupMember m : group.getMembers()) {
+        for (GroupMember m : members) {
             memberIds.add(m.getUser().getId());
         }
         dto.setMemberIds(memberIds);
@@ -117,12 +115,8 @@ public class GroupService {
         if (!isAdmin(groupId, userId)) {
             throw new RuntimeException("Only the group admin can delete the group.");
         }
-        Group group = groupRepository.findById(groupId).orElseThrow();
-        for (GroupMember m : new ArrayList<>(group.getMembers())) {
-            group.getMembers().remove(m);
-            groupMemberRepository.delete(m);
-        }
-        groupRepository.delete(group);
+        groupMemberRepository.deleteAllByGroupId(groupId);
+        groupRepository.deleteById(groupId);
     }
 
     public void addMember(Long groupId, Long userId, Long requesterId) {
@@ -131,7 +125,9 @@ public class GroupService {
         }
         Group group = groupRepository.findById(groupId).orElseThrow();
         User user = userRepository.findById(userId).orElseThrow();
-        for (GroupMember m : group.getMembers()) {
+        // Use repository to check membership
+        List<GroupMember> groupMembers = groupMemberRepository.findAllByGroupId(groupId);
+        for (GroupMember m : groupMembers) {
             if (m.getUser().getId().equals(userId)) return;
         }
         GroupMember member = new GroupMember();
@@ -144,25 +140,15 @@ public class GroupService {
         if (!isAdmin(groupId, requesterId)) {
             throw new RuntimeException("Only the group admin can remove members.");
         }
-        Group group = groupRepository.findById(groupId).orElseThrow();
-        GroupMember toRemove = null;
-        for (GroupMember m : group.getMembers()) {
-            if (m.getUser().getId().equals(userId)) {
-                toRemove = m;
-                break;
-            }
-        }
-        if (toRemove != null) {
-            group.getMembers().remove(toRemove);
-            groupMemberRepository.delete(toRemove);
-        }
+        groupMemberRepository.deleteByGroupIdAndUserId(groupId, userId);
     }
 
     public List<com.skypeclone.backend.dto.UserDto> getGroupMembers(Long groupId) {
         Group group = groupRepository.findById(groupId).orElseThrow();
         Long adminId = group.getCreatedBy().getId();
         List<com.skypeclone.backend.dto.UserDto> members = new ArrayList<>();
-        for (GroupMember m : group.getMembers()) {
+        List<GroupMember> groupMembers = groupMemberRepository.findAllByGroupId(groupId);
+        for (GroupMember m : groupMembers) {
             User user = m.getUser();
             com.skypeclone.backend.dto.UserDto dto = new com.skypeclone.backend.dto.UserDto();
             dto.setId(user.getId());
