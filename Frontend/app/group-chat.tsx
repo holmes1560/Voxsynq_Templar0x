@@ -3,10 +3,12 @@ import { useGroup } from '@/context/GroupContext';
 import { fileService, messageService } from '@/services/api';
 import { useGroupWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import { Audio } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
+import AudioRecorderBar from '../src/components/audio/AudioRecorderBar';
 
 const GroupChatScreen = () => {
   const { groupId, groupName } = useLocalSearchParams();
@@ -16,9 +18,19 @@ const GroupChatScreen = () => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
+  const [recording, setRecording] = useState(null);
   const [recordedUri, setRecordedUri] = useState(null);
+  const [recordingDuration, setRecordingDuration] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [sound, setSound] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
   const flatListRef = useRef(null);
+  // Add state for playback progress
+  const [playingAudioUrl, setPlayingAudioUrl] = useState(null);
+  const [audioProgress, setAudioProgress] = useState(0);
+  const soundRef = useRef(null);
+  const [audioRenderTick, setAudioRenderTick] = useState(0);
+  const [isAudioBusy, setIsAudioBusy] = useState(false);
 
   const group = useGroup(Number(groupId));
 
@@ -103,9 +115,134 @@ const GroupChatScreen = () => {
     }
   };
 
-  // Audio recorder stub (implement actual recording if needed)
+  // Audio recording logic
+  const startRecording = async () => {
+    try {
+      setRecordedUri(null);
+      setRecordingDuration(0);
+      const { status } = await Audio.requestPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Denied', 'Microphone permission is required.');
+        return;
+      }
+      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+      const rec = new Audio.Recording();
+      await rec.prepareToRecordAsync(Audio.RECORDING_OPTIONS_PRESET_HIGH_QUALITY);
+      rec.setOnRecordingStatusUpdate((status) => {
+        if (status.isRecording) setRecordingDuration(status.durationMillis);
+      });
+      await rec.startAsync();
+      setRecording(rec);
+      setIsRecording(true);
+    } catch (e) {
+      Alert.alert('Error', 'Failed to start recording.');
+    }
+  };
+
+  const stopRecording = async () => {
+    try {
+      if (!recording) return;
+      await recording.stopAndUnloadAsync();
+      const uri = recording.getURI();
+      setRecordedUri(uri);
+      setRecording(null);
+      setIsRecording(false);
+    } catch (e) {
+      Alert.alert('Error', 'Failed to stop recording.');
+    }
+  };
+
+  const cancelRecording = () => {
+    setRecording(null);
+    setRecordedUri(null);
+    setRecordingDuration(0);
+    setIsRecording(false);
+  };
+
+  const sendAudioMessage = async () => {
+    if (!recordedUri) return;
+    setIsUploading(true);
+    try {
+      const audioUrl = await fileService.upload(recordedUri);
+      await messageService.sendGroupMessage(Number(groupId), {
+        senderId: authData.user.id,
+        senderUsername: authData.user.username,
+        audioUrl,
+        audioDurationMillis: recordingDuration,
+      });
+      setRecordedUri(null);
+      setRecordingDuration(0);
+    } catch (e) {
+      Alert.alert('Error', 'Failed to send audio message.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  // Audio playback for received messages
+  const playAudio = async (audioUrl) => {
+    // If already loaded and paused, just resume
+    if (playingAudioUrl === audioUrl && soundRef.current) {
+      const status = await soundRef.current.getStatusAsync();
+      if (!status.isPlaying) {
+        await soundRef.current.playAsync();
+        setIsPlaying(true);
+        return;
+      }
+    }
+    // Only reset progress if switching to a new audio
+    if (soundRef.current && playingAudioUrl !== audioUrl) {
+      await soundRef.current.stopAsync();
+      await soundRef.current.unloadAsync();
+      soundRef.current = null;
+      setAudioProgress(0);
+    }
+    setPlayingAudioUrl(audioUrl);
+    try {
+      const { sound } = await Audio.Sound.createAsync({ uri: audioUrl });
+      soundRef.current = sound;
+      sound.setOnPlaybackStatusUpdate((status) => {
+        if (status.isLoaded && status.durationMillis && (status.isPlaying || status.isBuffering)) {
+          setAudioProgress(status.positionMillis / status.durationMillis);
+        }
+        setIsPlaying(!!status.isPlaying);
+        if (status.didJustFinish) {
+          setPlayingAudioUrl(null);
+          setAudioProgress(0);
+          setIsPlaying(false);
+          sound.unloadAsync();
+          soundRef.current = null;
+        }
+      });
+      await sound.playAsync();
+      setIsPlaying(true);
+    } catch (e) {
+      setPlayingAudioUrl(null);
+      setAudioProgress(0);
+      setIsPlaying(false);
+      if (soundRef.current) {
+        await soundRef.current.unloadAsync();
+        soundRef.current = null;
+      }
+      Alert.alert('Error', 'Failed to play audio.');
+    }
+  };
+
+  const pauseAudio = async () => {
+    if (soundRef.current) {
+      await soundRef.current.pauseAsync();
+      setIsPlaying(false);
+      // Do NOT reset audioProgress here!
+    }
+  };
+
+  // Replace handleAudioRecord
   const handleAudioRecord = () => {
-    Alert.alert('Coming Soon', 'Audio recording for group chat is under development.');
+    if (isRecording) {
+      stopRecording();
+    } else {
+      startRecording();
+    }
   };
 
   // Video call stub
@@ -146,17 +283,39 @@ const GroupChatScreen = () => {
     );
   };
 
-  // Render each message
-  const renderItem = ({ item }) => (
-    <View style={[styles.messageBubble, item.senderId === authData.user.id ? styles.myMessage : styles.otherMessage]}>
-      <Text style={styles.sender}>{item.senderUsername}</Text>
-      {item.imageUrl && (
-        <Image source={{ uri: item.imageUrl }} style={styles.messageImage} />
-      )}
-      <Text style={styles.messageText}>{item.content}</Text>
-      <Text style={styles.timestamp}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
-    </View>
-  );
+  // Update renderItem to show audio messages
+  const renderItem = ({ item }) => {
+    // Calculate duration in seconds for audio messages
+    const audioDurationSec = item.audioDurationMillis ? Math.round(item.audioDurationMillis / 1000) : null;
+    const isThisPlaying = playingAudioUrl === item.audioUrl && isPlaying;
+    return (
+      <View style={[styles.messageBubble, item.senderId === authData.user.id ? styles.myMessage : styles.otherMessage]}>
+        <Text style={styles.sender}>{item.senderUsername}</Text>
+        {item.imageUrl && (
+          <Image source={{ uri: item.imageUrl }} style={styles.messageImage} />
+        )}
+        {item.audioUrl ? (
+          <View style={{ width: 180 }}>
+            <Pressable
+              onPress={() => (isThisPlaying ? pauseAudio() : playAudio(item.audioUrl))}
+              style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}
+            >
+              <Ionicons name={isThisPlaying ? 'pause' : 'play'} size={24} color="#007AFF" />
+              <View style={{ flex: 1, height: 8, backgroundColor: '#e0e0e0', borderRadius: 4, marginLeft: 8, marginRight: 8, justifyContent: 'center' }}>
+                <View style={{ width: isThisPlaying ? `${Math.round(audioProgress * 100)}%` : '0%', height: 8, backgroundColor: '#007AFF', borderRadius: 4 }} />
+              </View>
+            </Pressable>
+            {audioDurationSec !== null && (
+              <Text style={{ position: 'absolute', top: -18, right: 0, fontSize: 12, color: '#007AFF', fontWeight: 'bold' }}>{audioDurationSec}s</Text>
+            )}
+          </View>
+        ) : (
+          <Text style={styles.messageText}>{item.content}</Text>
+        )}
+        <Text style={styles.timestamp}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+      </View>
+    );
+  };
 
   // Improved group chat header: back button, clickable group info, call buttons
   const GroupChatHeader = () => (
@@ -204,23 +363,43 @@ const GroupChatScreen = () => {
           keyExtractor={item => item.id?.toString() || Math.random().toString()}
           inverted
           contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 12 }}
+          extraData={audioRenderTick}
         />
-        <View style={styles.inputContainer}>
-          <Pressable onPress={handleAudioRecord} style={styles.inputIcon}><Ionicons name="mic" size={24} color="#007AFF" /></Pressable>
-          <Pressable onPress={handleImageSend} style={styles.inputIcon}><MaterialIcons name="photo-camera" size={24} color="#007AFF" /></Pressable>
-          <TextInput
-            style={styles.input}
-            value={input}
-            onChangeText={setInput}
-            placeholder="Type a message..."
-            onSubmitEditing={handleSend}
-            returnKeyType="send"
-            editable={!isUploading}
+        {isRecording ? (
+          <AudioRecorderBar
+            duration={recordingDuration}
+            onStop={stopRecording}
+            onCancel={cancelRecording}
+            isUploading={isUploading}
           />
-          <Pressable style={styles.sendButton} onPress={handleSend} disabled={isUploading}>
-            <Ionicons name="send" size={22} color="#fff" />
-          </Pressable>
-        </View>
+        ) : recordedUri ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 10 }}>
+            <Text style={{ flex: 1, color: '#007AFF' }}>Ready to send audio ({Math.floor(recordingDuration / 1000)}s)</Text>
+            <Pressable onPress={sendAudioMessage} style={{ marginHorizontal: 8 }} disabled={isUploading}>
+              <Ionicons name="send" size={24} color="#007AFF" />
+            </Pressable>
+            <Pressable onPress={cancelRecording}>
+              <Ionicons name="close" size={24} color="#F44336" />
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.inputContainer}>
+            <Pressable onPress={handleAudioRecord} style={styles.inputIcon}><Ionicons name="mic" size={24} color="#007AFF" /></Pressable>
+            <Pressable onPress={handleImageSend} style={styles.inputIcon}><MaterialIcons name="photo-camera" size={24} color="#007AFF" /></Pressable>
+            <TextInput
+              style={styles.input}
+              value={input}
+              onChangeText={setInput}
+              placeholder="Type a message..."
+              onSubmitEditing={handleSend}
+              returnKeyType="send"
+              editable={!isUploading}
+            />
+            <Pressable style={styles.sendButton} onPress={handleSend} disabled={isUploading}>
+              <Ionicons name="send" size={22} color="#fff" />
+            </Pressable>
+          </View>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
