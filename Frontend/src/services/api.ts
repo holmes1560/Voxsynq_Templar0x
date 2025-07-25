@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 
-const API_BASE_URL = 'http://192.168.0.151:8080/api';
+const API_BASE = 'http://172.20.10.7:8080';
+const API_BASE_URL = `${API_BASE}/api`;
 
 async function request(endpoint: string, method: 'POST' | 'GET' | 'PUT' | 'DELETE' = 'GET', body?: any) {
   // NEW: Get the token from secure storage
@@ -98,7 +99,7 @@ export const fileService = {
       name: fileName,
       type: `image/${fileName.split('.').pop()}`,
     } as any);
-    const response = await fetch('http://192.168.0.151:8080/api/files/upload', {
+    const response = await fetch(`${API_BASE_URL}/files/upload`, {
       method: 'POST',
       body: formData,
       headers: {
@@ -111,7 +112,7 @@ export const fileService = {
     }
     const responseData = await response.json();
     // Return the static file URL for direct access
-    return `http://192.168.0.151:8080/uploads/${responseData.fileName}`;
+    return `${API_BASE}/uploads/${responseData.fileName}`;
   }
 };
 

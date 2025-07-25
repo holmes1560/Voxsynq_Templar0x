@@ -1,5 +1,5 @@
 import { useAuth } from '@/context/AuthContext';
-import { userService } from '@/services/api';
+import { fileService, userService } from '@/services/api';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
@@ -104,9 +104,10 @@ const SettingsScreen = () => {
         quality: 0.8,
       });
       if (!result.canceled && result.assets[0]) {
-        // Upload and update profile picture
-        const uploadedUrl = await userService.updateMe({ profilePictureUrl: result.assets[0].uri });
-        setProfile((prev) => ({ ...prev, profilePictureUrl: uploadedUrl.profilePictureUrl }));
+        // Upload the image first, then update profile picture
+        const fileUrl = await fileService.upload(result.assets[0].uri);
+        await userService.updateMe({ profilePictureUrl: fileUrl });
+        setProfile((prev) => ({ ...prev, profilePictureUrl: fileUrl }));
       }
     } catch (e) {
       Alert.alert('Error', 'Failed to update profile picture.');
@@ -131,9 +132,10 @@ const SettingsScreen = () => {
         quality: 0.8,
       });
       if (!result.canceled && result.assets[0]) {
-        // Upload and update profile picture
-        const uploadedUrl = await userService.updateMe({ profilePictureUrl: result.assets[0].uri });
-        setProfile((prev) => ({ ...prev, profilePictureUrl: uploadedUrl.profilePictureUrl }));
+        // Upload the image first, then update profile picture
+        const fileUrl = await fileService.upload(result.assets[0].uri);
+        await userService.updateMe({ profilePictureUrl: fileUrl });
+        setProfile((prev) => ({ ...prev, profilePictureUrl: fileUrl }));
       }
     } catch (e) {
       Alert.alert('Error', 'Failed to update profile picture.');

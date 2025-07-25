@@ -1,3 +1,4 @@
+import Avatar from '@/components/Avatar';
 import { useAuth } from '@/context/AuthContext';
 import { useCallSignal } from '@/context/CallSignalContext';
 import { callService, userService } from '@/services/api';
@@ -16,6 +17,7 @@ const ContactItem = ({ item, router }) => {
         contactId: contact.id,
         contactName: contact.username,
         contactEmail: contact.email,
+        profilePictureUrl: contact.profilePictureUrl,
         createdAt: contact.createdAt,
       },
     });
@@ -38,8 +40,9 @@ const ContactItem = ({ item, router }) => {
         pathname: '/call-background',
         params: {
           name: contact.username,
-          avatar: contact.avatarUrl || '',
+          avatar: contact.profilePictureUrl || '',
           callId: startedCall.id,
+          toUserId: contact.id,
         },
       });
     } catch (e) {
@@ -61,7 +64,7 @@ const ContactItem = ({ item, router }) => {
         pathname: '/video-call-background',
         params: {
           name: contact.username,
-          avatar: contact.avatarUrl || '',
+          avatar: contact.profilePictureUrl || '',
           callId: startedCall.id,
           toUserId: contact.id,
         },
@@ -75,7 +78,7 @@ const ContactItem = ({ item, router }) => {
     <View style={styles.contactItemContainer}>
       <Pressable style={styles.infoContainer} onPress={openInfo}>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{contact.username.charAt(0).toUpperCase()}</Text>
+          <Avatar imageUrl={contact.profilePictureUrl} name={contact.username} size={48} />
         </View>
         <View style={styles.contactDetails}>
             <Text style={styles.contactName}>{contact.username}</Text>

@@ -1,17 +1,19 @@
+import Avatar from '@/components/Avatar';
 import { useAuth } from '@/context/AuthContext';
 import { useCallSignal } from '@/context/CallSignalContext';
 import { useEndedCall } from '@/context/EndedCallContext';
 import { useSwitchToVideo } from '@/context/SwitchToVideoContext';
+import { userService } from '@/services/api';
 import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Audio } from 'expo-av';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 
 const CallBackgroundScreen = () => {
-  const { name, avatar, callId, toUserId, callStarted: navCallStarted, callStartTime: navCallStartTime } = useLocalSearchParams();
+  const { name, avatar: paramAvatar, callId, toUserId, callStarted: navCallStarted, callStartTime: navCallStartTime } = useLocalSearchParams();
   const router = useRouter();
   const { authData } = useAuth();
   const { sendCallSignal } = useCallSignal();
@@ -23,6 +25,16 @@ const CallBackgroundScreen = () => {
   const [callStartTime, setCallStartTime] = useState(navCallStartTime ? Number(navCallStartTime) : null);
   const [elapsed, setElapsed] = useState(0);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const [avatar, setAvatar] = useState(paramAvatar || '');
+
+  useEffect(() => {
+    if (!avatar && toUserId) {
+      userService.getAllUsers().then(users => {
+        const user = users.find(u => u.id?.toString() === toUserId?.toString());
+        if (user && user.profilePictureUrl) setAvatar(user.profilePictureUrl);
+      });
+    }
+  }, [avatar, toUserId]);
 
   useEffect(() => {
     if (endedCallContext.endedCallId && Number(callId) === endedCallContext.endedCallId) {
@@ -179,13 +191,7 @@ const CallBackgroundScreen = () => {
       <View style={styles.centerContent}>
         <View style={styles.avatarOuterCircle}>
           <View style={styles.avatarCircle}>
-            {avatar ? (
-              <Image source={{ uri: avatar as string }} style={styles.avatarImage} />
-            ) : (
-              <View style={{ width: 140, height: 140, borderRadius: 70, backgroundColor: '#eef5ff', justifyContent: 'center', alignItems: 'center' }}>
-                <Text style={{ fontSize: 60, color: '#007AFF', fontWeight: 'bold' }}>{(Array.isArray(name) ? name[0] : name || 'C').charAt(0).toUpperCase()}</Text>
-              </View>
-            )}
+            <Avatar imageUrl={avatar as string} name={Array.isArray(name) ? name[0] : name || 'C'} size={140} />
           </View>
         </View>
         <Text style={styles.contactName}>{Array.isArray(name) ? name[0] : name || 'Contact'}</Text>

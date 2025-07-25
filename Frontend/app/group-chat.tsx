@@ -78,9 +78,7 @@ const GroupChatScreen = () => {
 
   // WebSocket for real-time updates
   const onMessageReceived = React.useCallback((msg) => {
-    console.log('Group Chat: Received message', msg);
     if (msg.groupId === Number(groupId)) {
-      console.log('Group Chat: Message matches group, processing...');
       setMessages(prev => {
         const updatedMessages = [...prev, msg];
         // Find the latest message timestamp in the updated list
@@ -89,13 +87,12 @@ const GroupChatScreen = () => {
         }, msg);
         if (groupId && authData?.user) {
           const latestTimestamp = new Date(latestMessage.timestamp).getTime();
-          console.log('Group Chat: Marking as read on message receive (latest in list)', { groupId, latestTimestamp });
-          messageService.markGroupAsRead(Number(groupId), latestTimestamp + 1);
+          if (msg.senderId !== authData.user.id) {
+            messageService.markGroupAsRead(Number(groupId), latestTimestamp + 1);
+          }
         }
         return updatedMessages;
       });
-    } else {
-      console.log('Group Chat: Message does not match group', { msgGroupId: msg.groupId, currentGroupId: groupId });
     }
   }, [groupId, authData]);
   useWebSocket(onMessageReceived);
@@ -362,17 +359,19 @@ const GroupChatScreen = () => {
     const audioDurationSec = item.audioDurationMillis ? Math.round(item.audioDurationMillis / 1000) : null;
     const isThisPlaying = playingAudioUrl === item.audioUrl && isPlaying;
     const isMyMessage = item.senderId === authData.user.id;
+    // Use group.members to get member IDs
+    const members = (group?.members || []).map(m => m.id);
     // Determine group read receipt icon
     let readReceiptIcon = null;
-    if (isMyMessage && group && group.memberIds) {
+    if (isMyMessage && group && members.length > 0) {
       const msgTimestamp = new Date(item.timestamp).getTime();
       // Exclude sender from check
-      const others = group.memberIds.filter((id: number) => id !== authData.user.id);
+      const others = members.filter((id: number) => id !== authData.user.id);
       const allRead = others.every((uid: number) => (groupReadStatuses[uid] || 0) >= msgTimestamp);
       if (allRead) {
-        readReceiptIcon = <Ionicons name="checkmark-done" size={16} color="#2196F3" style={{ marginLeft: 4 }} />; // double tick
+        readReceiptIcon = <Ionicons name="checkmark-done" size={16} color="#2196F3" style={{ marginLeft: 4 }} />;
       } else {
-        readReceiptIcon = <Ionicons name="checkmark" size={16} color="#bbb" style={{ marginLeft: 4 }} />; // single tick
+        readReceiptIcon = <Ionicons name="checkmark" size={16} color="#bbb" style={{ marginLeft: 4 }} />;
       }
     }
     return (

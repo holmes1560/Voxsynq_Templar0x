@@ -1,17 +1,19 @@
+import Avatar from '@/components/Avatar';
 import { useAuth } from '@/context/AuthContext';
 import { useCallSignal } from '@/context/CallSignalContext';
 import { useEndedCall } from '@/context/EndedCallContext';
 import { useSwitchToVideo } from '@/context/SwitchToVideoContext';
+import { userService } from '@/services/api';
 import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { CameraType, CameraView, useCameraPermissions } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 
 const VideoCallBackgroundScreen = () => {
-  const { name, avatar, callId, callStarted: navCallStarted, callStartTime: navCallStartTime } = useLocalSearchParams();
+  const { name, avatar: paramAvatar, callId, callStarted: navCallStarted, callStartTime: navCallStartTime, toUserId } = useLocalSearchParams();
   const router = useRouter();
   const [micMuted, setMicMuted] = useState(false);
   const [cameraOn, setCameraOn] = useState(true);
@@ -22,7 +24,7 @@ const VideoCallBackgroundScreen = () => {
   const cameraRef = useRef<CameraView>(null);
   const endedCallContext = useEndedCall();
   const { switchToVideo, setSwitchToVideo } = useSwitchToVideo();
-  const { toUserId } = useLocalSearchParams();
+  const [avatar, setAvatar] = useState(paramAvatar || '');
   const { authData } = useAuth();
   const { sendCallSignal } = useCallSignal();
   const [callStarted, setCallStarted] = useState(!!navCallStarted);
@@ -47,6 +49,15 @@ const VideoCallBackgroundScreen = () => {
       setSwitchToVideo(null);
     }
   }, [switchToVideo, callId, name, avatar, router, setSwitchToVideo]);
+
+  useEffect(() => {
+    if (!avatar && toUserId) {
+      userService.getAllUsers().then(users => {
+        const user = users.find(u => u.id?.toString() === toUserId?.toString());
+        if (user && user.profilePictureUrl) setAvatar(user.profilePictureUrl);
+      });
+    }
+  }, [avatar, toUserId]);
 
   // Timer logic
   useEffect(() => {
@@ -152,16 +163,7 @@ const VideoCallBackgroundScreen = () => {
       <View style={styles.videoFeedBg}>
         {isViewSwapped ? (
           // Contact is main view
-          avatar ? (
-            <Image source={{ uri: avatar as string }} style={styles.videoFeedImage} />
-          ) : (
-            <LinearGradient
-              colors={["#23272a", "#181A20"]}
-              style={StyleSheet.absoluteFill}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-            />
-          )
+          <Avatar imageUrl={avatar as string} name={Array.isArray(name) ? name[0] : name || 'Contact'} size={154} style={{ position: 'absolute', top: '25%', alignSelf: 'center' }} />
         ) : (
           // Camera is main view
           cameraOn && permission?.granted ? (
@@ -194,11 +196,7 @@ const VideoCallBackgroundScreen = () => {
         {!cameraOn && (
           <View style={styles.centeredProfilePicture}>
             <View style={styles.centeredContactAvatar}>
-              {avatar ? (
-                <Image source={{ uri: avatar as string }} style={styles.centeredContactAvatarImage} />
-              ) : (
-                <Ionicons name="person" size={80} color="#fff" />
-              )}
+              <Avatar imageUrl={avatar as string} name={Array.isArray(name) ? name[0] : name || 'Contact'} size={154} />
             </View>
           </View>
         )}
@@ -219,13 +217,7 @@ const VideoCallBackgroundScreen = () => {
             )
           ) : (
             // Contact is PiP view
-            avatar ? (
-              <Image source={{ uri: avatar as string }} style={styles.recipientPiPImage} />
-            ) : (
-              <View style={styles.recipientPiPPlaceholder}>
-                <Ionicons name="person" size={32} color="#888" />
-              </View>
-            )
+            <Avatar imageUrl={avatar as string} name={Array.isArray(name) ? name[0] : name || 'Contact'} size={100} />
           )}
         </Pressable>
       </View>

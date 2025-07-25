@@ -12,5 +12,5 @@ public class GroupDto {
     private String imageUrl;
     private Long createdById;
     private Instant createdAt;
-    private List<Long> memberIds;
+    private List<UserDto> members;
 } 

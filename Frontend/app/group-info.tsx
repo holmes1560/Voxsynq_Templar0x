@@ -1,3 +1,4 @@
+import Avatar from '@/components/Avatar';
 import { useAuth } from '@/context/AuthContext';
 import { useUpdateGroup } from '@/context/GroupContext';
 import { fileService, groupService, userService } from '@/services/api';
@@ -139,6 +140,10 @@ const GroupInfoScreen = () => {
   return (
     <SafeAreaView style={styles.container}>
       <Stack.Screen options={{ title: 'Group Info', headerBackTitle: 'Back' }} />
+      {/* Add a functional back icon at the top left */}
+      <Pressable style={{ position: 'absolute', top: 50, left: 20, zIndex: 10, padding: 8, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20 }} onPress={() => router.back()}>
+        <Ionicons name="chevron-back" size={24} color="#2196F3" />
+      </Pressable>
       <View style={styles.profileContainer}>
         <Pressable disabled={!isAdmin || !editing} onPress={pickImage}>
           {newImage && !imageError ? (
@@ -201,8 +206,7 @@ const GroupInfoScreen = () => {
                     ? selectedToAdd.filter(u => u.id !== item.id)
                     : [...selectedToAdd, item]);
                 }}>
-                  <View style={styles.avatarSmall}><Text style={styles.avatarText}>{item.username?.charAt(0).toUpperCase() || '?'}</Text></View>
-                  <Text style={styles.memberName}>{item.username}</Text>
+                  <Avatar imageUrl={item.profilePictureUrl} name={item.username} size={36} />
                   {selected && <Ionicons name="checkmark-circle" size={20} color="#007AFF" style={{ marginLeft: 10 }} />}
                 </Pressable>
               );
@@ -233,9 +237,11 @@ const GroupInfoScreen = () => {
             else if (isAdminMember) badgeText = 'Admin';
             const memberContent = (
               <>
-                <View style={styles.avatarSmall}><Text style={styles.avatarText}>{item.username?.charAt(0).toUpperCase() || '?'}</Text></View>
+                <Avatar imageUrl={item.profilePictureUrl} name={item.username} size={36} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                 <Text style={styles.memberName}>{item.username}</Text>
                 {badgeText !== '' && <Text style={styles.adminBadge}>{badgeText}</Text>}
+                </View>
                 {isAdmin && !item.admin && (
                   <Pressable style={styles.removeButton} onPress={() => handleRemoveMember(item.id)}>
                     <Ionicons name="remove-circle" size={20} color="#ff4444" />
@@ -297,7 +303,7 @@ const styles = StyleSheet.create({
   selectedMember: { backgroundColor: '#eef5ff' },
   avatarSmall: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#eef5ff', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
   avatarText: { fontSize: 18, color: '#007AFF', fontWeight: 'bold' },
-  memberName: { fontSize: 16, fontWeight: '500', flex: 1 },
+  memberName: { fontSize: 16, fontWeight: '500', flex: 1, marginLeft: 10 },
   adminBadge: { backgroundColor: '#4CAF50', color: '#fff', fontWeight: 'bold', fontSize: 12, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, marginLeft: 8 },
   removeButton: { marginLeft: 10 },
   deleteButton: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#ff4444', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, alignSelf: 'center', marginTop: 20 },

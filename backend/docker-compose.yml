@@ -49,7 +49,7 @@ services:
       # APP_JWT_SECRET: YourSuperSecretJWTKeyForSkypeCloneAppFromDockerCompose
     restart: on-failure # Restart the container if it fails
     volumes:
-      - ./backend/uploads:/uploads
+      - ./uploads:/app/uploads
 
 volumes:
   postgres_data:

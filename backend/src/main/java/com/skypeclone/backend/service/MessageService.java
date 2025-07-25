@@ -63,12 +63,15 @@ public class MessageService {
         dto.setId(message.getId());
         dto.setSenderId(message.getSender().getId());
         dto.setSenderUsername(message.getSender().getUsername());
+        dto.setSenderProfilePictureUrl(message.getSender().getProfilePictureUrl());
         if (message.getRecipient() != null) {
             dto.setRecipientId(message.getRecipient().getId());
             dto.setRecipientUsername(message.getRecipient().getUsername());
+            dto.setRecipientProfilePictureUrl(message.getRecipient().getProfilePictureUrl());
         } else {
             dto.setRecipientId(null);
             dto.setRecipientUsername(null);
+            dto.setRecipientProfilePictureUrl(null);
         }
         if (message.getGroup() != null) {
             dto.setGroupId(message.getGroup().getId());

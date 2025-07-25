@@ -17,4 +17,6 @@ public class MessageDto {
     private Instant timestamp;
     private Long audioDurationMillis;
     private Long groupId;
+    private String senderProfilePictureUrl;
+    private String recipientProfilePictureUrl;
 }

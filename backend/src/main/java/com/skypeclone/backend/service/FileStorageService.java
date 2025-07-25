@@ -24,6 +24,8 @@ public class FileStorageService {
         this.fileStorageLocation = Paths.get(UPLOAD_DIR).normalize();
         try {
             Files.createDirectories(this.fileStorageLocation);
+            // Log the absolute path for debugging
+            System.out.println("Uploads directory: " + this.fileStorageLocation.toAbsolutePath());
         } catch (Exception ex) {
             throw new RuntimeException("Could not create the directory where the uploaded files will be stored.", ex);
         }

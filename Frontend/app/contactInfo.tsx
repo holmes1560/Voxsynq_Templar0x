@@ -1,7 +1,8 @@
+import Avatar from '@/components/Avatar';
 import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useCallSignal } from '@/context/CallSignalContext';
-import { callService } from '@/services/api';
+import { callService, userService } from '@/services/api';
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
@@ -20,12 +21,25 @@ const ContactInfoScreen = () => {
   const { sendCallSignal } = useCallSignal();
   const params = useLocalSearchParams();
 
-  const { contactId, contactName, contactEmail, createdAt } = params as {
+  const { contactId, contactName, contactEmail, profilePictureUrl: paramProfilePictureUrl, createdAt } = params as {
     contactId: string;
     contactName: string;
     contactEmail: string;
+    profilePictureUrl?: string;
     createdAt?: string;
   };
+
+  const [profilePictureUrl, setProfilePictureUrl] = React.useState(paramProfilePictureUrl || '');
+
+  React.useEffect(() => {
+    if (!profilePictureUrl && contactId) {
+      // Fetch user data if profilePictureUrl not passed
+      userService.getAllUsers().then(users => {
+        const user = users.find(u => u.id?.toString() === contactId?.toString());
+        if (user && user.profilePictureUrl) setProfilePictureUrl(user.profilePictureUrl);
+      });
+    }
+  }, [profilePictureUrl, contactId]);
 
   const navigateToChat = () => {
     router.push({
@@ -76,7 +90,7 @@ const ContactInfoScreen = () => {
           {/* The inner container is for positioning the dot. */}
           <View style={styles.avatarContainer}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{contactName?.charAt(0).toUpperCase() || '?'}</Text>
+              <Avatar imageUrl={profilePictureUrl} name={contactName} size={120} />
             </View>
             {/* The StatusIndicator is now positioned relative to avatarContainer */}
             <StatusIndicator isOnline={true} size="large" />

@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.skypeclone.backend.dto.CreateGroupRequest;
 import com.skypeclone.backend.dto.GroupDto;
+import com.skypeclone.backend.dto.UserDto;
 import com.skypeclone.backend.model.Group;
 import com.skypeclone.backend.model.GroupMember;
 import com.skypeclone.backend.model.GroupReadStatus;
@@ -46,6 +47,7 @@ public class GroupService {
         Set<Long> uniqueMemberIds = new java.util.HashSet<>(request.getMemberIds());
         uniqueMemberIds.add(creatorId);
         List<Long> memberIds = new ArrayList<>();
+        List<UserDto> members = new ArrayList<>();
         for (Long userId : uniqueMemberIds) {
             User user = userRepository.findById(userId).orElseThrow();
             GroupMember member = new GroupMember();
@@ -53,6 +55,13 @@ public class GroupService {
             member.setUser(user);
             groupMemberRepository.save(member);
             memberIds.add(userId);
+            UserDto userDto = new UserDto();
+            userDto.setId(user.getId());
+            userDto.setUsername(user.getUsername());
+            userDto.setEmail(user.getEmail());
+            userDto.setFullName(user.getFullName());
+            userDto.setProfilePictureUrl(user.getProfilePictureUrl());
+            members.add(userDto);
         }
         GroupDto dto = new GroupDto();
         dto.setId(group.getId());
@@ -60,7 +69,7 @@ public class GroupService {
         dto.setImageUrl(group.getImageUrl());
         dto.setCreatedById(creatorId);
         dto.setCreatedAt(group.getCreatedAt());
-        dto.setMemberIds(memberIds);
+        dto.setMembers(members);
         return dto;
     }
 
@@ -76,12 +85,19 @@ public class GroupService {
                 dto.setImageUrl(group.getImageUrl());
                 dto.setCreatedById(group.getCreatedBy().getId());
                 dto.setCreatedAt(group.getCreatedAt());
-                List<Long> memberIds = new ArrayList<>();
                 List<GroupMember> groupMembers = groupMemberRepository.findAllByGroupId(group.getId());
+                List<UserDto> members = new ArrayList<>();
                 for (GroupMember m : groupMembers) {
-                    memberIds.add(m.getUser().getId());
+                    User user = m.getUser();
+                    UserDto userDto = new UserDto();
+                    userDto.setId(user.getId());
+                    userDto.setUsername(user.getUsername());
+                    userDto.setEmail(user.getEmail());
+                    userDto.setFullName(user.getFullName());
+                    userDto.setProfilePictureUrl(user.getProfilePictureUrl());
+                    members.add(userDto);
                 }
-                dto.setMemberIds(memberIds);
+                dto.setMembers(members);
                 groups.add(dto);
             }
         }
@@ -97,11 +113,18 @@ public class GroupService {
         dto.setCreatedById(group.getCreatedBy().getId());
         dto.setCreatedAt(group.getCreatedAt());
         List<GroupMember> members = groupMemberRepository.findAllByGroupId(groupId);
-        List<Long> memberIds = new ArrayList<>();
+        List<UserDto> memberDtos = new ArrayList<>();
         for (GroupMember m : members) {
-            memberIds.add(m.getUser().getId());
+            User user = m.getUser();
+            UserDto userDto = new UserDto();
+            userDto.setId(user.getId());
+            userDto.setUsername(user.getUsername());
+            userDto.setEmail(user.getEmail());
+            userDto.setFullName(user.getFullName());
+            userDto.setProfilePictureUrl(user.getProfilePictureUrl());
+            memberDtos.add(userDto);
         }
-        dto.setMemberIds(memberIds);
+        dto.setMembers(memberDtos);
         return dto;
     }
 

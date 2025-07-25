@@ -1,3 +1,4 @@
+import Avatar from '@/components/Avatar';
 import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useGroups, useSetGroups, useUpdateGroup } from '@/context/GroupContext';
@@ -93,6 +94,7 @@ const ChatsListScreen = () => {
       try {
         setLoading(true);
         const convos = await messageService.getConversations();
+        console.log('Fetched conversations:', convos);
         const groupsFromApi = await groupService.getGroups();
         // Fetch latest message for each group
         const groupsWithLatest = await Promise.all(groupsFromApi.map(async group => {
@@ -248,15 +250,22 @@ const ChatsListScreen = () => {
   };
 
   // --- SEARCH/FILTER LOGIC: Adapted to work with our real data ---
+  // Always sort conversations by latest message timestamp (descending)
+  const sortedConversations = useMemo(() => {
+    return conversations.slice().sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
+  }, [conversations]);
+
   const filteredConversations = useMemo(() => {
-    if (!searchText.trim()) return conversations;
+    if (!searchText.trim()) return sortedConversations;
     const lowerSearch = searchText.toLowerCase();
-    return conversations.filter(convo => {
+    return sortedConversations.filter(convo => {
         const otherUser = convo.senderId === authData.user.id ? convo.recipientUsername : convo.senderUsername;
         return otherUser.toLowerCase().includes(lowerSearch) ||
                (convo.content && convo.content.toLowerCase().includes(lowerSearch));
     });
-  }, [searchText, conversations, authData]);
+  }, [searchText, sortedConversations, authData]);
 
   const filteredGroupChats = useMemo(() => {
     if (!searchText.trim()) return groups;
@@ -306,6 +315,11 @@ const ChatsListScreen = () => {
           <View style={styles.chatInfo}>
             <View style={styles.chatHeader}>
               <Text style={styles.chatName}>{item.name}</Text>
+              {item.latestMessage && item.latestMessage.timestamp && (
+                <Text style={styles.chatTime}>
+                  {new Date(item.latestMessage.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </Text>
+              )}
             </View>
             <View style={styles.chatFooter}>
               {item.latestMessage ? (
@@ -373,10 +387,8 @@ const ChatsListScreen = () => {
           </Pressable>
         )}
         <View style={styles.avatarContainer}>
-          <View style={styles.avatarFallback}>
-            <Text style={styles.avatarText}>{otherUser.name.charAt(0).toUpperCase()}</Text>
-            <StatusIndicator isOnline={true} size="small" />
-          </View>
+          <Avatar imageUrl={item.senderId === authData.user.id ? item.recipientProfilePictureUrl : item.senderProfilePictureUrl} name={otherUser.name} size={52} />
+          <StatusIndicator isOnline={true} size="small" style={{ position: 'absolute', bottom: 2, right: 2 }} />
           {item.unreadCount > 0 && (
             <View style={styles.unreadBadge}>
               <Text style={styles.unreadBadgeText}>{item.unreadCount > 99 ? '99+' : item.unreadCount}</Text>

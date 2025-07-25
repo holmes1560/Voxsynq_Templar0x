@@ -1,3 +1,4 @@
+import Avatar from '@/components/Avatar';
 import { useAuth } from '@/context/AuthContext';
 import { useCallSignal } from '@/context/CallSignalContext';
 import { useEndedCall } from '@/context/EndedCallContext';
@@ -6,14 +7,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-    FlatList,
-    Image,
-    Pressable,
-    SafeAreaView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View
+  FlatList,
+  Pressable,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
 } from 'react-native';
 
 // Using a slightly modified HighlightedText component locally for simplicity.
@@ -182,7 +182,7 @@ const CallsScreen = () => {
     const isOutgoing = call.caller.id === authData?.user?.id;
     const callee = isOutgoing ? call.callee : call.caller;
     const calleeName = callee.username;
-    const calleeAvatar = callee.avatarUrl || '';
+    const calleeAvatar = callee.profilePictureUrl || '';
     const isVideo = call.type === 'VIDEO';
     const isMissed = call.status === 'MISSED';
     const directionLabel = isMissed ? 'Missed' : isOutgoing ? 'Outgoing' : 'Incoming';
@@ -214,13 +214,7 @@ const CallsScreen = () => {
       <Pressable style={styles.callItem} onPress={handleCall}>
         {/* Avatar */}
         <View style={{ marginRight: 12 }}>
-          {calleeAvatar ? (
-            <Image source={{ uri: calleeAvatar }} style={{ width: 44, height: 44, borderRadius: 22 }} />
-          ) : (
-            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#eef5ff', justifyContent: 'center', alignItems: 'center' }}>
-              <Text style={{ fontSize: 20, color: '#007AFF', fontWeight: 'bold' }}>{calleeName.charAt(0).toUpperCase()}</Text>
-            </View>
-          )}
+          <Avatar imageUrl={calleeAvatar} name={calleeName} size={44} />
         </View>
         {/* Main content */}
         <View style={{ flex: 1, justifyContent: 'center' }}>

@@ -1,5 +1,6 @@
 import AudioPreviewBar from '@/components/audio/AudioPreviewBar';
 import AudioRecorderBar from '@/components/audio/AudioRecorderBar';
+import Avatar from '@/components/Avatar';
 import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useCallSignal } from '@/context/CallSignalContext';
@@ -75,6 +76,7 @@ const ChatDetailScreen = () => {
 
   // Add state for recipient's last read timestamp
   const [recipientLastRead, setRecipientLastRead] = useState<number>(0);
+  const [contactProfilePictureUrl, setContactProfilePictureUrl] = useState<string | null>(null);
 
   // Subscribe to real-time private chat read status updates
   usePrivateReadStatusWebSocket(Number(contactId), (payload) => {
@@ -346,6 +348,22 @@ const ChatDetailScreen = () => {
     }
   }, [contactId, authData]);
 
+  useEffect(() => {
+    // Fetch the other user's profile picture if not present
+    if (!contactProfilePictureUrl && contactId) {
+      messageService.getConversations().then(convos => {
+        const convo = convos.find(
+          c => (c.senderId === Number(contactId) && c.recipientId === authData?.user?.id) ||
+               (c.recipientId === Number(contactId) && c.senderId === authData?.user?.id)
+        );
+        if (convo) {
+          const url = convo.senderId === Number(contactId) ? convo.senderProfilePictureUrl : convo.recipientProfilePictureUrl;
+          setContactProfilePictureUrl(url);
+        }
+      });
+    }
+  }, [contactId, authData, contactProfilePictureUrl]);
+
   // Mark messages as read when chat screen is focused
   useFocusEffect(
     React.useCallback(() => {
@@ -569,9 +587,7 @@ const ChatDetailScreen = () => {
           </Pressable>
           <View style={styles.headerMain}>
            <View style={styles.headerAvatarContainer}>
-                 <View style={styles.headerAvatar}>
-                   <Text style={styles.headerAvatarText}>{contactName ? contactName.charAt(0).toUpperCase() : '?'}</Text>
-                 </View>
+                 <Avatar imageUrl={contactProfilePictureUrl} name={contactName} size={36} />
                  <StatusIndicator isOnline={true} />
            </View>
               <View style={styles.headerTitleContainer}>

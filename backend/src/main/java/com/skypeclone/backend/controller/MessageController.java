@@ -113,9 +113,10 @@ public class MessageController {
     @GetMapping("/private/{otherUserId}/read-status")
     public ResponseEntity<?> getPrivateReadStatus(@PathVariable Long otherUserId, Authentication authentication) {
         String username = authentication.getName();
-        User user = userRepository.findByUsername(username).orElseThrow();
-        User otherUser = userRepository.findById(otherUserId).orElseThrow();
-        com.skypeclone.backend.model.PrivateChatReadStatus status = messageService.getPrivateChatReadStatus(user, otherUser);
+        User sender = userRepository.findByUsername(username).orElseThrow();
+        User recipient = userRepository.findById(otherUserId).orElseThrow();
+        // Swap sender/recipient: get the recipient's read status for the sender's messages
+        com.skypeclone.backend.model.PrivateChatReadStatus status = messageService.getPrivateChatReadStatus(recipient, sender);
         long lastReadTimestamp = status != null ? status.getLastReadTimestamp() : 0L;
         return ResponseEntity.ok(java.util.Collections.singletonMap("lastReadTimestamp", lastReadTimestamp));
     }
