@@ -68,6 +68,22 @@ export const messageService = {
   getConversations: () => request('/messages/conversations', 'GET'),
   getGroupMessages: (groupId: number) => request(`/messages/group/${groupId}`, 'GET'),
   sendGroupMessage: (groupId: number, message: any) => request(`/messages/group/${groupId}`, 'POST', message),
+  getPrivateReadStatus: async (otherUserId: number) => {
+    // Corrected endpoint: /messages/private/{otherUserId}/read-status
+    return request(`/messages/private/${otherUserId}/read-status`, 'GET');
+  },
+  markPrivateAsRead: async (otherUserId: number, timestamp: number) => {
+    // Call the backend PUT endpoint to mark messages as read
+    return request(`/messages/private/${otherUserId}/read?timestamp=${timestamp}`, 'PUT');
+  },
+  markGroupAsRead: async (groupId: number, timestamp: number) => {
+    // Call the backend PUT endpoint to mark group messages as read
+    return request(`/groups/${groupId}/read?timestamp=${timestamp}`, 'PUT');
+  },
+  getGroupReadStatuses: async (groupId: number) => {
+    // Corrected endpoint: /groups/${groupId}/read-status
+    return request(`/groups/${groupId}/read-status`, 'GET');
+  },
 };
 
 // File upload service
@@ -113,4 +129,11 @@ export const groupService = {
   removeMember: (groupId: number, userId: number) => request(`/groups/${groupId}/remove-member/${userId}`, 'DELETE'),
   updateGroup: (groupId: number, data: { name?: string; imageUrl?: string }) => request(`/groups/${groupId}`, 'PUT', data),
   deleteGroup: (groupId: number) => request(`/groups/${groupId}`, 'DELETE'),
+};
+
+export const chatService = {
+  getGroupUnreadCount: (groupId: number) => request(`/groups/${groupId}/unread-count`, 'GET'),
+  markGroupAsRead: (groupId: number, timestamp: number) => request(`/groups/${groupId}/read?timestamp=${timestamp}`, 'PUT'),
+  getPrivateUnreadCount: (otherUserId: number) => request(`/messages/private/${otherUserId}/unread-count`, 'GET'),
+  markPrivateAsRead: (otherUserId: number, timestamp: number) => request(`/messages/private/${otherUserId}/read?timestamp=${timestamp}`, 'PUT'),
 };

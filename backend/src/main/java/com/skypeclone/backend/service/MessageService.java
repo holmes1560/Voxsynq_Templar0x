@@ -7,19 +7,24 @@ import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.skypeclone.backend.dto.MessageDto;
 import com.skypeclone.backend.exception.ResourceNotFoundException;
 import com.skypeclone.backend.model.Group;
 import com.skypeclone.backend.model.Message;
+import com.skypeclone.backend.model.PrivateChatReadStatus;
 import com.skypeclone.backend.model.User;
 import com.skypeclone.backend.repository.GroupRepository;
 import com.skypeclone.backend.repository.MessageRepository;
+import com.skypeclone.backend.repository.PrivateChatReadStatusRepository;
 import com.skypeclone.backend.repository.UserRepository;
 
 @Service
 public class MessageService {
 
+    @Autowired
+    private PrivateChatReadStatusRepository privateChatReadStatusRepository;
     @Autowired
     private MessageRepository messageRepository;
     @Autowired
@@ -111,5 +116,29 @@ public class MessageService {
         message.setAudioDurationMillis(messageDto.getAudioDurationMillis());
         Message saved = messageRepository.save(message);
         return convertToDto(saved);
+    }
+
+    @Transactional
+    public void updateLastReadTimestampPrivate(User user, User otherUser, Long timestamp) {
+        PrivateChatReadStatus status = privateChatReadStatusRepository.findByUserAndOtherUser(user, otherUser)
+                .orElseGet(() -> {
+                    PrivateChatReadStatus s = new PrivateChatReadStatus();
+                    s.setUser(user);
+                    s.setOtherUser(otherUser);
+                    s.setLastReadTimestamp(0L);
+                    return s;
+                });
+        status.setLastReadTimestamp(timestamp);
+        privateChatReadStatusRepository.save(status);
+    }
+
+    public long getUnreadCountPrivate(User user, User otherUser) {
+        PrivateChatReadStatus status = privateChatReadStatusRepository.findByUserAndOtherUser(user, otherUser).orElse(null);
+        Instant lastRead = status != null ? Instant.ofEpochMilli(status.getLastReadTimestamp()) : Instant.EPOCH;
+        return messageRepository.countByUsersAndTimestampGreaterThan(user, otherUser, lastRead, user);
+    }
+
+    public PrivateChatReadStatus getPrivateChatReadStatus(User user, User otherUser) {
+        return privateChatReadStatusRepository.findByUserAndOtherUser(user, otherUser).orElse(null);
     }
 }

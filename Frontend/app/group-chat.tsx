@@ -1,7 +1,7 @@
 import { useAuth } from '@/context/AuthContext';
 import { useGroup } from '@/context/GroupContext';
 import { fileService, messageService } from '@/services/api';
-import { useGroupWebSocket, useWebSocket } from '@/services/useWebSocket';
+import { useGroupReadStatusWebSocket, useGroupWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { Audio } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
@@ -34,6 +34,15 @@ const GroupChatScreen = () => {
   const [isAudioBusy, setIsAudioBusy] = useState(false);
   const [photoPickerVisible, setPhotoPickerVisible] = useState(false);
 
+  // Add state for group read statuses
+  const [groupReadStatuses, setGroupReadStatuses] = useState<Record<number, number>>({});
+
+  // Subscribe to real-time group read status updates
+  useGroupReadStatusWebSocket(Number(groupId), (statuses) => {
+    console.log('Group Chat: Received read status update', statuses);
+    setGroupReadStatuses(statuses || {});
+  });
+
   const group = useGroup(Number(groupId));
 
   // Fetch group messages on mount
@@ -52,6 +61,14 @@ const GroupChatScreen = () => {
     fetchMessages();
   }, [groupId]);
 
+  useEffect(() => {
+    if (groupId) {
+      messageService.getGroupReadStatuses(Number(groupId)).then((data: any) => {
+        setGroupReadStatuses(data || {});
+      });
+    }
+  }, [groupId]);
+
   // Listen for real-time group info updates
   useGroupWebSocket((groupUpdate) => {
     if (groupUpdate.id === Number(groupId)) {
@@ -61,10 +78,26 @@ const GroupChatScreen = () => {
 
   // WebSocket for real-time updates
   const onMessageReceived = React.useCallback((msg) => {
+    console.log('Group Chat: Received message', msg);
     if (msg.groupId === Number(groupId)) {
-      setMessages(prev => [...prev, msg]);
+      console.log('Group Chat: Message matches group, processing...');
+      setMessages(prev => {
+        const updatedMessages = [...prev, msg];
+        // Find the latest message timestamp in the updated list
+        const latestMessage = updatedMessages.reduce((latest, m) => {
+          return new Date(m.timestamp).getTime() > new Date(latest.timestamp).getTime() ? m : latest;
+        }, msg);
+        if (groupId && authData?.user) {
+          const latestTimestamp = new Date(latestMessage.timestamp).getTime();
+          console.log('Group Chat: Marking as read on message receive (latest in list)', { groupId, latestTimestamp });
+          messageService.markGroupAsRead(Number(groupId), latestTimestamp + 1);
+        }
+        return updatedMessages;
+      });
+    } else {
+      console.log('Group Chat: Message does not match group', { msgGroupId: msg.groupId, currentGroupId: groupId });
     }
-  }, [groupId]);
+  }, [groupId, authData]);
   useWebSocket(onMessageReceived);
 
   // Sort messages from newest to oldest for FlatList inverted
@@ -328,6 +361,20 @@ const GroupChatScreen = () => {
     // Calculate duration in seconds for audio messages
     const audioDurationSec = item.audioDurationMillis ? Math.round(item.audioDurationMillis / 1000) : null;
     const isThisPlaying = playingAudioUrl === item.audioUrl && isPlaying;
+    const isMyMessage = item.senderId === authData.user.id;
+    // Determine group read receipt icon
+    let readReceiptIcon = null;
+    if (isMyMessage && group && group.memberIds) {
+      const msgTimestamp = new Date(item.timestamp).getTime();
+      // Exclude sender from check
+      const others = group.memberIds.filter((id: number) => id !== authData.user.id);
+      const allRead = others.every((uid: number) => (groupReadStatuses[uid] || 0) >= msgTimestamp);
+      if (allRead) {
+        readReceiptIcon = <Ionicons name="checkmark-done" size={16} color="#2196F3" style={{ marginLeft: 4 }} />; // double tick
+      } else {
+        readReceiptIcon = <Ionicons name="checkmark" size={16} color="#bbb" style={{ marginLeft: 4 }} />; // single tick
+      }
+    }
     return (
       <View style={[styles.messageBubble, item.senderId === authData.user.id ? styles.myMessage : styles.otherMessage]}>
         <Text style={styles.sender}>{item.senderUsername}</Text>
@@ -352,7 +399,10 @@ const GroupChatScreen = () => {
         ) : (
           <Text style={styles.messageText}>{item.content}</Text>
         )}
-        <Text style={styles.timestamp}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', marginTop: 4 }}>
+          <Text style={styles.timestamp}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+          {isMyMessage && readReceiptIcon}
+        </View>
       </View>
     );
   };

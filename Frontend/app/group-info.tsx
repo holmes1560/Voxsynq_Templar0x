@@ -36,6 +36,7 @@ const GroupInfoScreen = () => {
       setNewImage(groupData.imageUrl);
       const memberList = await groupService.getGroupMembers(Number(groupId));
       setMembers(memberList);
+      console.log('Fetched group members:', memberList);
     } catch (e) {
       Alert.alert('Error', e.message || 'Failed to load group info.');
     } finally {
@@ -223,18 +224,45 @@ const GroupInfoScreen = () => {
         <FlatList
           data={members}
           keyExtractor={item => item.id.toString()}
-          renderItem={({ item }) => (
-            <View style={styles.memberItem}>
-              <View style={styles.avatarSmall}><Text style={styles.avatarText}>{item.username?.charAt(0).toUpperCase() || '?'}</Text></View>
-              <Text style={styles.memberName}>{item.username}</Text>
-              {item.isAdmin && <Text style={styles.adminBadge}>Admin</Text>}
-              {isAdmin && !item.isAdmin && (
-                <Pressable style={styles.removeButton} onPress={() => handleRemoveMember(item.id)}>
-                  <Ionicons name="remove-circle" size={20} color="#ff4444" />
-                </Pressable>
-              )}
-            </View>
-          )}
+          renderItem={({ item }) => {
+            const isCurrentUser = item.id === authData?.user?.id;
+            const isAdminMember = item.admin === true;
+            let badgeText = '';
+            if (isCurrentUser && isAdminMember) badgeText = 'You • Admin';
+            else if (isCurrentUser) badgeText = 'You';
+            else if (isAdminMember) badgeText = 'Admin';
+            const memberContent = (
+              <>
+                <View style={styles.avatarSmall}><Text style={styles.avatarText}>{item.username?.charAt(0).toUpperCase() || '?'}</Text></View>
+                <Text style={styles.memberName}>{item.username}</Text>
+                {badgeText !== '' && <Text style={styles.adminBadge}>{badgeText}</Text>}
+                {isAdmin && !item.admin && (
+                  <Pressable style={styles.removeButton} onPress={() => handleRemoveMember(item.id)}>
+                    <Ionicons name="remove-circle" size={20} color="#ff4444" />
+                  </Pressable>
+                )}
+              </>
+            );
+            return isCurrentUser ? (
+              <View style={styles.memberItem}>{memberContent}</View>
+            ) : (
+              <Pressable
+                style={styles.memberItem}
+                onPress={() => router.push({
+                  pathname: '/contactInfo',
+                  params: {
+                    userId: item.id,
+                    contactId: item.id,
+                    contactName: item.username,
+                    contactEmail: item.email,
+                    createdAt: item.createdAt,
+                  }
+                })}
+              >
+                {memberContent}
+              </Pressable>
+            );
+          }}
           style={{ maxHeight: 250, marginBottom: 10 }}
         />
       )}

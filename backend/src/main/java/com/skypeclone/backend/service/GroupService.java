@@ -1,19 +1,24 @@
 package com.skypeclone.backend.service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.skypeclone.backend.dto.CreateGroupRequest;
 import com.skypeclone.backend.dto.GroupDto;
 import com.skypeclone.backend.model.Group;
 import com.skypeclone.backend.model.GroupMember;
+import com.skypeclone.backend.model.GroupReadStatus;
 import com.skypeclone.backend.model.User;
 import com.skypeclone.backend.repository.GroupMemberRepository;
+import com.skypeclone.backend.repository.GroupReadStatusRepository;
 import com.skypeclone.backend.repository.GroupRepository;
+import com.skypeclone.backend.repository.MessageRepository;
 import com.skypeclone.backend.repository.UserRepository;
 
 @Service
@@ -24,6 +29,10 @@ public class GroupService {
     private GroupMemberRepository groupMemberRepository;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private GroupReadStatusRepository groupReadStatusRepository;
+    @Autowired
+    private MessageRepository messageRepository;
 
     public GroupDto createGroup(CreateGroupRequest request, Long creatorId) {
         Group group = new Group();
@@ -161,6 +170,39 @@ public class GroupService {
             members.add(dto);
         }
         return members;
+    }
+
+    @Transactional
+    public void updateLastReadTimestamp(User user, Group group, Long timestamp) {
+        GroupReadStatus status = groupReadStatusRepository.findByUserAndGroup(user, group)
+                .orElseGet(() -> {
+                    GroupReadStatus s = new GroupReadStatus();
+                    s.setUser(user);
+                    s.setGroup(group);
+                    s.setLastReadTimestamp(0L);
+                    return s;
+                });
+        // Only update if the new timestamp is greater
+        if (timestamp > status.getLastReadTimestamp()) {
+            status.setLastReadTimestamp(timestamp);
+            groupReadStatusRepository.save(status);
+        }
+    }
+
+    public long getUnreadCount(User user, Group group) {
+        GroupReadStatus status = groupReadStatusRepository.findByUserAndGroup(user, group).orElse(null);
+        Instant lastRead = status != null ? Instant.ofEpochMilli(status.getLastReadTimestamp()) : Instant.EPOCH;
+        return messageRepository.countByGroupAndTimestampGreaterThan(group, lastRead, user);
+    }
+
+    public java.util.Map<Long, Long> getGroupReadStatuses(Long groupId) {
+        Group group = groupRepository.findById(groupId).orElseThrow();
+        java.util.List<GroupReadStatus> statuses = groupReadStatusRepository.findAllByGroup(group);
+        java.util.Map<Long, Long> result = new java.util.HashMap<>();
+        for (GroupReadStatus status : statuses) {
+            result.put(status.getUser().getId(), status.getLastReadTimestamp());
+        }
+        return result;
     }
 
     private boolean isAdmin(Long groupId, Long userId) {

@@ -4,12 +4,12 @@ import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useCallSignal } from '@/context/CallSignalContext';
 import { callService, fileService, messageService } from '@/services/api';
-import { useWebSocket } from '@/services/useWebSocket';
+import { usePrivateReadStatusWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { useActionSheet } from '@expo/react-native-action-sheet';
 import { Ionicons } from "@expo/vector-icons";
 import { Audio } from 'expo-av';
 import * as ImagePicker from "expo-image-picker";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator,
@@ -73,6 +73,17 @@ const ChatDetailScreen = () => {
 
   const { isConnected, sendCallSignal } = useCallSignal();
 
+  // Add state for recipient's last read timestamp
+  const [recipientLastRead, setRecipientLastRead] = useState<number>(0);
+
+  // Subscribe to real-time private chat read status updates
+  usePrivateReadStatusWebSocket(Number(contactId), (payload) => {
+    console.log('Private Chat: Received read status update', payload);
+    if (payload && payload.userId !== Number(authData?.user?.id)) {
+      setRecipientLastRead(payload.lastReadTimestamp || 0);
+    }
+  });
+
   // Move onMessageReceived definition here
   const onMessageReceived = useCallback((newMessage: ChatMessage) => {
     setMessages(previousMessages => {
@@ -85,10 +96,16 @@ const ChatDetailScreen = () => {
                 (msg.id.toString().startsWith('temp-') && msg.content === newMessage.content) ? newMessage : msg
             );
         } else {
+            // If the new message is from the other user and we're in the chat, mark as read instantly
+            if (newMessage.senderId !== Number(authData?.user?.id) && contactId && authData?.user) {
+              const latestTimestamp = new Date(newMessage.timestamp).getTime();
+              console.log('Private Chat: Marking as read on message receive', { contactId, latestTimestamp });
+              messageService.markPrivateAsRead(Number(contactId), latestTimestamp + 1);
+            }
             return [newMessage, ...previousMessages];
         }
     });
-  }, [authData]);
+  }, [authData, contactId]);
 
   const { isConnected: wsConnected, sendMessage } = useWebSocket(onMessageReceived);
 
@@ -320,6 +337,44 @@ const ChatDetailScreen = () => {
     }
   }, [contactId, authData]);
 
+  useEffect(() => {
+    if (contactId && authData) {
+      // Fetch recipient's last read timestamp
+      messageService.getPrivateReadStatus(Number(contactId)).then((data: any) => {
+        setRecipientLastRead(data?.lastReadTimestamp || 0);
+      });
+    }
+  }, [contactId, authData]);
+
+  // Mark messages as read when chat screen is focused
+  useFocusEffect(
+    React.useCallback(() => {
+      if (messages.length > 0 && contactId && authData?.user) {
+        // Find the latest message timestamp
+        const latestMessage = messages[0]; // assuming messages are sorted newest first
+        if (latestMessage) {
+          const latestTimestamp = new Date(latestMessage.timestamp).getTime();
+          // Mark as read up to the latest message
+          console.log('Private Chat: Marking as read on focus', { contactId, latestTimestamp });
+          messageService.markPrivateAsRead(Number(contactId), latestTimestamp + 1);
+        }
+      }
+    }, [messages, contactId, authData?.user])
+  );
+
+  // Mark messages as read when new messages arrive (if user is at bottom)
+  useEffect(() => {
+    if (messages.length > 0 && contactId && authData?.user) {
+      const latestMessage = messages[0];
+      if (latestMessage && latestMessage.senderId !== Number(authData.user.id)) {
+        // Only mark as read if the latest message is from the other user
+        const latestTimestamp = new Date(latestMessage.timestamp).getTime();
+        console.log('Private Chat: Marking as read on new message', { contactId, latestTimestamp });
+        messageService.markPrivateAsRead(Number(contactId), latestTimestamp + 1);
+      }
+    }
+  }, [messages, contactId, authData?.user]);
+
   const sendMessageHandler = () => {
     if (inputText.trim().length === 0 || !contactId || !contactName || !authData?.user) {
       return;
@@ -417,6 +472,17 @@ const ChatDetailScreen = () => {
     if (!authData?.user) return null;
     const isMyMessage = message.senderId === Number(authData.user.id);
     const isAudio = !!message.audioUrl;
+    // Determine read receipt icon
+    let readReceiptIcon = null;
+    if (isMyMessage) {
+      const msgTimestamp = new Date(message.timestamp).getTime();
+      if (recipientLastRead >= msgTimestamp) {
+        readReceiptIcon = <Ionicons name="checkmark-done" size={16} color="#2196F3" style={{ marginLeft: 4 }} />; // double tick
+      } else {
+        readReceiptIcon = <Ionicons name="checkmark" size={16} color="#bbb" style={{ marginLeft: 4 }} />; // single tick
+      }
+    }
+    const isThisPlaying = playingAudioId === message.id && audioStatus?.isPlaying;
     return (
       <Pressable
         onLongPress={() => handleLongPress(message)}
@@ -426,11 +492,15 @@ const ChatDetailScreen = () => {
         {message.imageUrl ? (
           <Image source={{ uri: message.imageUrl }} style={{ width: 180, height: 180, borderRadius: 12, marginBottom: 6 }} />
         ) : isAudio ? (
-          <View style={styles.audioContent}>
-            <Pressable onPress={() => handleAudioPress(message.audioUrl, message.id)} style={styles.audioPlayButton}>
-              <Ionicons name={playingAudioId === message.id && audioStatus?.isPlaying ? 'pause' : 'play'} size={24} color="#2196F3" />
-            </Pressable>
-            <Text style={styles.audioTimer}>
+          <View style={{ width: 180, paddingTop: 18, justifyContent: 'center' }}>
+            <Text style={{
+              position: 'absolute',
+              top: 0,
+              right: 0,
+              fontSize: 12,
+              color: '#007AFF',
+              fontWeight: 'bold'
+            }}>
               {playingAudioId === message.id && audioStatus?.positionMillis
                 ? formatMillis(audioStatus.positionMillis)
                 : formatMillis(
@@ -440,14 +510,31 @@ const ChatDetailScreen = () => {
                     0
                   )}
             </Text>
-            {/* Add waveform here later */}
-            <View style={{ flex: 1 }} />
-            <Text style={styles.messageTime}>
-              {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})}
-            </Text>
-            {isMyMessage && (
-              <Ionicons name="checkmark-done" size={16} color="#a0cfff" style={{ marginLeft: 4 }} />
-            )}
+            <Pressable
+              onPress={() => isThisPlaying
+                ? (soundObj && soundObj.pauseAsync() && setAudioStatus({ ...audioStatus, isPlaying: false }))
+                : handleAudioPress(message.audioUrl, message.id)
+              }
+              style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
+            >
+              <Ionicons name={isThisPlaying ? 'pause' : 'play'} size={24} color="#2196F3" />
+              <View style={{ flex: 1, height: 8, backgroundColor: '#e0e0e0', borderRadius: 4, marginLeft: 8, marginRight: 8, justifyContent: 'center' }}>
+                <View style={{
+                  width: playingAudioId === message.id && audioStatus?.positionMillis && (message.audioDurationMillis || audioDurations[message.id] || message.durationMillis)
+                    ? `${Math.round((audioStatus.positionMillis / (message.audioDurationMillis || audioDurations[message.id] || message.durationMillis)) * 100)}%`
+                    : '0%',
+                  height: 8,
+                  backgroundColor: '#007AFF',
+                  borderRadius: 4
+                }} />
+              </View>
+            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', marginTop: 4 }}>
+              <Text style={styles.messageTime}>
+                {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})}
+              </Text>
+              {isMyMessage && readReceiptIcon}
+            </View>
           </View>
         ) : (
           <Text style={ isMyMessage ? styles.myMessageText : styles.otherMessageText }>{message.content}</Text>
@@ -457,28 +544,7 @@ const ChatDetailScreen = () => {
             <Text style={[styles.messageTime, !isMyMessage && { color: '#888' }]}> 
               {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})}
             </Text>
-            {isMyMessage && (
-              <Ionicons name="checkmark-done" size={14} color="#a0cfff" style={styles.readIcon}/>
-            )}
-          </View>
-        )}
-        {isAudio && (
-          <View style={{ width: 120, marginTop: 4 }}>
-            <View style={{
-              width: '100%',
-              height: PROGRESS_BAR_HEIGHT,
-              backgroundColor: PROGRESS_BAR_BG,
-              borderRadius: 2,
-              overflow: 'hidden',
-            }}>
-              <View style={{
-                width: `${Math.min(100, playingAudioId === message.id && audioStatus?.positionMillis && (message.audioDurationMillis || audioDurations[message.id] || message.durationMillis)
-                  ? (audioStatus.positionMillis / (message.audioDurationMillis || audioDurations[message.id] || message.durationMillis)) * 100
-                  : 0)}%`,
-                height: '100%',
-                backgroundColor: PROGRESS_BAR_COLOR,
-              }} />
-            </View>
+            {isMyMessage && readReceiptIcon}
           </View>
         )}
       </Pressable>

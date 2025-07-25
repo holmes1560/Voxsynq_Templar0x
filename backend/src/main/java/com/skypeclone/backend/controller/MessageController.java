@@ -11,8 +11,10 @@ import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.skypeclone.backend.dto.MessageDto;
@@ -77,5 +79,44 @@ public class MessageController {
         }
 
         return ResponseEntity.ok(saved);
+    }
+
+    @PutMapping("/private/{otherUserId}/read")
+    public ResponseEntity<?> updateLastReadPrivate(@PathVariable Long otherUserId, @RequestParam Long timestamp, Authentication authentication) {
+        String username = authentication.getName();
+        User user = userRepository.findByUsername(username).orElseThrow();
+        User otherUser = userRepository.findById(otherUserId).orElseThrow();
+        messageService.updateLastReadTimestampPrivate(user, otherUser, timestamp);
+        // Broadcast new read status to both users
+        com.skypeclone.backend.model.PrivateChatReadStatus status = messageService.getPrivateChatReadStatus(user, otherUser);
+        long lastReadTimestamp = status != null ? status.getLastReadTimestamp() : 0L;
+        java.util.Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("userId", user.getId());
+        payload.put("otherUserId", otherUser.getId());
+        payload.put("lastReadTimestamp", lastReadTimestamp);
+        String dest1 = "/topic/read-status.private.user." + user.getId() + ".other." + otherUser.getId();
+        String dest2 = "/topic/read-status.private.user." + otherUser.getId() + ".other." + user.getId();
+        messagingTemplate.convertAndSend(dest1, payload);
+        messagingTemplate.convertAndSend(dest2, payload);
+        return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/private/{otherUserId}/unread-count")
+    public ResponseEntity<Long> getUnreadCountPrivate(@PathVariable Long otherUserId, Authentication authentication) {
+        String username = authentication.getName();
+        User user = userRepository.findByUsername(username).orElseThrow();
+        User otherUser = userRepository.findById(otherUserId).orElseThrow();
+        long count = messageService.getUnreadCountPrivate(user, otherUser);
+        return ResponseEntity.ok(count);
+    }
+
+    @GetMapping("/private/{otherUserId}/read-status")
+    public ResponseEntity<?> getPrivateReadStatus(@PathVariable Long otherUserId, Authentication authentication) {
+        String username = authentication.getName();
+        User user = userRepository.findByUsername(username).orElseThrow();
+        User otherUser = userRepository.findById(otherUserId).orElseThrow();
+        com.skypeclone.backend.model.PrivateChatReadStatus status = messageService.getPrivateChatReadStatus(user, otherUser);
+        long lastReadTimestamp = status != null ? status.getLastReadTimestamp() : 0L;
+        return ResponseEntity.ok(java.util.Collections.singletonMap("lastReadTimestamp", lastReadTimestamp));
     }
 }

@@ -1,7 +1,7 @@
 import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useGroups, useSetGroups, useUpdateGroup } from '@/context/GroupContext';
-import { groupService, messageService } from '@/services/api';
+import { chatService, groupService, messageService } from '@/services/api';
 import { useGroupWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -101,12 +101,26 @@ const ChatsListScreen = () => {
             const latest = messages && messages.length > 0
               ? messages.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))[0]
               : null;
-            return { ...group, latestMessage: latest };
+            // Fetch unread count
+            let unreadCount = 0;
+            try {
+              unreadCount = await chatService.getGroupUnreadCount(group.id);
+            } catch {}
+            return { ...group, latestMessage: latest, unreadCount };
           } catch {
-            return { ...group, latestMessage: null };
+            return { ...group, latestMessage: null, unreadCount: 0 };
           }
         }));
-        setConversations(convos);
+        // Fetch unread counts for private chats
+        const convosWithUnread = await Promise.all(convos.map(async convo => {
+          let unreadCount = 0;
+          try {
+            const otherUserId = convo.senderId === authData.user.id ? convo.recipientId : convo.senderId;
+            unreadCount = await chatService.getPrivateUnreadCount(otherUserId);
+          } catch {}
+          return { ...convo, unreadCount };
+        }));
+        setConversations(convosWithUnread);
         setGroups(groupsWithLatest);
       } catch (error) {
         Alert.alert("Error", "Could not load your conversations.");
@@ -116,6 +130,24 @@ const ChatsListScreen = () => {
     };
     fetchConversations();
   }, [authData]); // Refreshes if the user logs in/out
+
+  // Helper to update unread count for a group
+  const updateGroupUnreadCount = async (groupId) => {
+    try {
+      const unreadCount = await chatService.getGroupUnreadCount(groupId);
+      setGroups(prevGroups => prevGroups.map(g => g.id === groupId ? { ...g, unreadCount } : g));
+    } catch {}
+  };
+  // Helper to update unread count for a private chat
+  const updatePrivateUnreadCount = async (otherUserId) => {
+    try {
+      const unreadCount = await chatService.getPrivateUnreadCount(otherUserId);
+      setConversations(prevConvos => prevConvos.map(c => {
+        const id = c.senderId === authData.user.id ? c.recipientId : c.senderId;
+        return id === otherUserId ? { ...c, unreadCount } : c;
+      }));
+    } catch {}
+  };
 
   // Add WebSocket for real-time updates
   const onMessageReceived = React.useCallback((newMessage) => {
@@ -133,6 +165,10 @@ const ChatsListScreen = () => {
 
     // NEW: Update group latestMessage in real time
     if (newMessage.groupId) {
+      // Only update unread count if the current user is NOT the sender
+      if (newMessage.senderId !== authData.user.id) {
+        updateGroupUnreadCount(newMessage.groupId);
+      }
       setGroups(prevGroups =>
         prevGroups.map(group =>
           group.id === newMessage.groupId
@@ -140,6 +176,14 @@ const ChatsListScreen = () => {
             : group
         )
       );
+    }
+    // NEW: Update private chat unread count in real time
+    if (newMessage.senderId && newMessage.recipientId && !newMessage.groupId) {
+      const otherUserId = newMessage.senderId === authData.user.id ? newMessage.recipientId : newMessage.senderId;
+      // Only update unread count if the current user is NOT the sender
+      if (newMessage.senderId !== authData.user.id) {
+        updatePrivateUnreadCount(otherUserId);
+      }
     }
   }, [authData]);
   useWebSocket(onMessageReceived);
@@ -229,10 +273,15 @@ const ChatsListScreen = () => {
       return (
         <Pressable
           style={[styles.chatItem, isSelected && styles.chatItemSelectionMode]}
-          onPress={() => {
+          onPress={async () => {
             if (selectionMode) {
               handleChatSelect('group-' + item.id);
             } else {
+              // Mark group as read
+              if (item.latestMessage) {
+                await chatService.markGroupAsRead(item.id, new Date(item.latestMessage.timestamp).getTime() + 1);
+                await updateGroupUnreadCount(item.id);
+              }
               router.push({ pathname: `/group-chat`, params: { groupId: item.id, groupName: item.name } });
             }
           }}
@@ -248,6 +297,11 @@ const ChatsListScreen = () => {
           )}
           <View style={styles.avatarContainer}>
             <GroupAvatar imageUrl={item.imageUrl} />
+            {item.unreadCount > 0 && (
+              <View style={styles.unreadBadge}>
+                <Text style={styles.unreadBadgeText}>{item.unreadCount > 99 ? '99+' : item.unreadCount}</Text>
+              </View>
+            )}
           </View>
           <View style={styles.chatInfo}>
             <View style={styles.chatHeader}>
@@ -296,11 +350,15 @@ const ChatsListScreen = () => {
     return (
       <Pressable
         style={[styles.chatItem, isSelected && styles.chatItemSelectionMode]}
-        onPress={() => {
+        onPress={async () => {
           if (selectionMode) {
             handleChatSelect(item.id);
           } else {
-            // ADAPTED: Navigate to our working dynamic chat screen
+            // Mark private chat as read
+            if (item.timestamp) {
+              await chatService.markPrivateAsRead(otherUser.id, new Date(item.timestamp).getTime() + 1);
+              await updatePrivateUnreadCount(otherUser.id);
+            }
             router.push({ pathname: `/chat/${otherUser.id}`, params: { contactName: otherUser.name } });
           }
         }}
@@ -319,6 +377,11 @@ const ChatsListScreen = () => {
             <Text style={styles.avatarText}>{otherUser.name.charAt(0).toUpperCase()}</Text>
             <StatusIndicator isOnline={true} size="small" />
           </View>
+          {item.unreadCount > 0 && (
+            <View style={styles.unreadBadge}>
+              <Text style={styles.unreadBadgeText}>{item.unreadCount > 99 ? '99+' : item.unreadCount}</Text>
+            </View>
+          )}
         </View>
         <View style={styles.chatInfo}>
           <View style={styles.chatHeader}>
@@ -479,6 +542,8 @@ const styles = StyleSheet.create({
   },
   modalMenuText: { fontSize: 16 },
   modalDivider: { height: 1, backgroundColor: '#f0f0f0' },
+  unreadBadge: { position: 'absolute', top: -4, right: -4, backgroundColor: '#F44336', borderRadius: 10, minWidth: 20, height: 20, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5, zIndex: 2 },
+  unreadBadgeText: { color: '#fff', fontWeight: 'bold', fontSize: 12 },
 });
 
 export default ChatsListScreen;

@@ -88,7 +88,7 @@ const ContactInfoScreen = () => {
       </View>
 
       <View style={styles.actionsContainer}>
-        <ActionButton icon="chat" label="Chat" onPress={navigateToChat} />
+        <ActionButton icon="chatbubble" label="Chat" onPress={navigateToChat} />
         <ActionButton icon="call" label="Voice Call" onPress={onVoiceCall} />
         <ActionButton icon="videocam" label="Video Call" onPress={async () => {
           try {

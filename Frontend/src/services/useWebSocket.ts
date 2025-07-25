@@ -153,3 +153,51 @@ export const useCallWebSocket = (userId, onCallMessage) => {
 
   return { isConnected, sendCallSignal };
 };
+
+// Hook for real-time group read status updates
+export const useGroupReadStatusWebSocket = (groupId: number, onReadStatusUpdate: (statuses: Record<number, number>) => void) => {
+  const { authData } = useAuth();
+  useEffect(() => {
+    if (!authData?.user?.id || !groupId) return;
+    const client = new Client({
+      brokerURL: WEBSOCKET_URL,
+      webSocketFactory: () => new SockJS(WEBSOCKET_URL),
+      reconnectDelay: 5000,
+    });
+    client.onConnect = () => {
+      const topic = `/topic/read-status.group.${groupId}.user.${authData.user.id}`;
+      client.subscribe(topic, (message) => {
+        const statuses = JSON.parse(message.body);
+        onReadStatusUpdate(statuses);
+      });
+    };
+    client.activate();
+    return () => {
+      if (client?.active) client.deactivate();
+    };
+  }, [authData?.user?.id, groupId, onReadStatusUpdate]);
+};
+
+// Hook for real-time private chat read status updates
+export const usePrivateReadStatusWebSocket = (otherUserId: number, onReadStatusUpdate: (payload: { userId: number, otherUserId: number, lastReadTimestamp: number }) => void) => {
+  const { authData } = useAuth();
+  useEffect(() => {
+    if (!authData?.user?.id || !otherUserId) return;
+    const client = new Client({
+      brokerURL: WEBSOCKET_URL,
+      webSocketFactory: () => new SockJS(WEBSOCKET_URL),
+      reconnectDelay: 5000,
+    });
+    client.onConnect = () => {
+      const topic = `/topic/read-status.private.user.${authData.user.id}.other.${otherUserId}`;
+      client.subscribe(topic, (message) => {
+        const payload = JSON.parse(message.body);
+        onReadStatusUpdate(payload);
+      });
+    };
+    client.activate();
+    return () => {
+      if (client?.active) client.deactivate();
+    };
+  }, [authData?.user?.id, otherUserId, onReadStatusUpdate]);
+};
