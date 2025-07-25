@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 
-const API_BASE = 'http://172.20.10.7:8080';
+const API_BASE = 'http://192.168.0.151:8080';
 const API_BASE_URL = `${API_BASE}/api`;
 
 async function request(endpoint: string, method: 'POST' | 'GET' | 'PUT' | 'DELETE' = 'GET', body?: any) {

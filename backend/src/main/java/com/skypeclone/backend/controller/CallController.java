@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.skypeclone.backend.dto.UserDto;
 import com.skypeclone.backend.model.Call;
 import com.skypeclone.backend.model.CallStatus;
 import com.skypeclone.backend.model.CallType;
@@ -46,8 +47,32 @@ public class CallController {
 
     @GetMapping("/history")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<List<Call>> getCallHistory(Principal principal, @RequestParam Long userId) {
+    public ResponseEntity<List<CallDto>> getCallHistory(Principal principal, @RequestParam Long userId) {
         List<Call> calls = callService.getCallHistoryForUser(userId);
-        return ResponseEntity.ok(calls);
+        String baseUrl = "http://192.168.0.151:8080"; // Use config/env in production
+        List<CallDto> dtos = new java.util.ArrayList<>();
+        for (Call call : calls) {
+            dtos.add(new CallDto(call, baseUrl));
+        }
+        return ResponseEntity.ok(dtos);
+    }
+}
+
+class CallDto {
+    public Long id;
+    public UserDto caller;
+    public UserDto callee;
+    public String status;
+    public String type;
+    public String startTime;
+    public String endTime;
+    public CallDto(Call call, String baseUrl) {
+        this.id = call.getId();
+        this.caller = new UserDto(call.getCaller(), baseUrl);
+        this.callee = new UserDto(call.getCallee(), baseUrl);
+        this.status = call.getStatus() != null ? call.getStatus().name() : null;
+        this.type = call.getType() != null ? call.getType().name() : null;
+        this.startTime = call.getStartTime() != null ? call.getStartTime().toString() : null;
+        this.endTime = call.getEndTime() != null ? call.getEndTime().toString() : null;
     }
 } 

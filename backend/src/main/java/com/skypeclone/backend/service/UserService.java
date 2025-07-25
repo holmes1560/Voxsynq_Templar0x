@@ -17,8 +17,11 @@ import com.skypeclone.backend.repository.UserRepository;
 @Service
 public class UserService {
 
+    // Define your base URL here or load from config/env
+    private static final String BASE_URL = "http://192.168.0.151:8080";
     @Autowired
     private UserRepository userRepository;
+
     @Autowired
     private PasswordEncoder passwordEncoder;
 
@@ -46,7 +49,15 @@ public class UserService {
             user.setEmail(req.getEmail());
         }
         if (req.getProfilePictureUrl() != null) {
-            user.setProfilePictureUrl(req.getProfilePictureUrl());
+            // Store only the file name if a full URL is provided
+            String url = req.getProfilePictureUrl();
+            if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                int lastSlash = url.lastIndexOf("/");
+                if (lastSlash != -1) {
+                    url = url.substring(lastSlash + 1);
+                }
+            }
+            user.setProfilePictureUrl(url);
         }
         if (req.getFullName() != null) {
             user.setFullName(req.getFullName());
@@ -71,13 +82,6 @@ public class UserService {
     }
 
     public UserDto convertToDto(User user) {
-        UserDto userDto = new UserDto();
-        userDto.setId(user.getId());
-        userDto.setUsername(user.getUsername());
-        userDto.setEmail(user.getEmail());
-        userDto.setFullName(user.getFullName());
-        userDto.setProfilePictureUrl(user.getProfilePictureUrl());
-        userDto.setCreatedAt(user.getCreatedAt());
-        return userDto;
+        return new UserDto(user, BASE_URL);
     }
 }

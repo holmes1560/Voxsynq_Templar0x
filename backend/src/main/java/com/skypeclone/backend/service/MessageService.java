@@ -23,12 +23,15 @@ import com.skypeclone.backend.repository.UserRepository;
 @Service
 public class MessageService {
 
+    // Define your base URL here or load from config/env
+    private static final String BASE_URL = "http://192.168.0.151:8080";
     @Autowired
     private PrivateChatReadStatusRepository privateChatReadStatusRepository;
     @Autowired
     private MessageRepository messageRepository;
     @Autowired
     private UserRepository userRepository;
+
     @Autowired
     private GroupRepository groupRepository;
 
@@ -63,11 +66,21 @@ public class MessageService {
         dto.setId(message.getId());
         dto.setSenderId(message.getSender().getId());
         dto.setSenderUsername(message.getSender().getUsername());
-        dto.setSenderProfilePictureUrl(message.getSender().getProfilePictureUrl());
+        // Always return full URL for senderProfilePictureUrl
+        String senderPic = message.getSender().getProfilePictureUrl();
+        if (senderPic != null && !senderPic.isEmpty() && !senderPic.startsWith("http://") && !senderPic.startsWith("https://")) {
+            senderPic = BASE_URL + "/uploads/" + senderPic;
+        }
+        dto.setSenderProfilePictureUrl(senderPic);
         if (message.getRecipient() != null) {
             dto.setRecipientId(message.getRecipient().getId());
             dto.setRecipientUsername(message.getRecipient().getUsername());
-            dto.setRecipientProfilePictureUrl(message.getRecipient().getProfilePictureUrl());
+            // Always return full URL for recipientProfilePictureUrl
+            String recipientPic = message.getRecipient().getProfilePictureUrl();
+            if (recipientPic != null && !recipientPic.isEmpty() && !recipientPic.startsWith("http://") && !recipientPic.startsWith("https://")) {
+                recipientPic = BASE_URL + "/uploads/" + recipientPic;
+            }
+            dto.setRecipientProfilePictureUrl(recipientPic);
         } else {
             dto.setRecipientId(null);
             dto.setRecipientUsername(null);

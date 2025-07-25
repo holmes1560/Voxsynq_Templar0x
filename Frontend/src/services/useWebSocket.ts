@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import SockJS from 'sockjs-client';
 
 // Use a relative path. Expo's dev server will proxy this to your backend.
-const WEBSOCKET_URL = 'http://172.20.10.7:8080/ws';
+const WEBSOCKET_URL = 'http://192.168.0.151:8080/ws';
 
 export const useWebSocket = (onMessageReceived: (message: any) => void) => {
   const { authData } = useAuth();

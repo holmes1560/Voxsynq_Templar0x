@@ -24,6 +24,8 @@ import com.skypeclone.backend.repository.UserRepository;
 
 @Service
 public class GroupService {
+    // Define your base URL here or load from config/env
+    private static final String BASE_URL = "http://192.168.0.151:8080";
     @Autowired
     private GroupRepository groupRepository;
     @Autowired
@@ -32,6 +34,7 @@ public class GroupService {
     private UserRepository userRepository;
     @Autowired
     private GroupReadStatusRepository groupReadStatusRepository;
+
     @Autowired
     private MessageRepository messageRepository;
 
@@ -55,12 +58,7 @@ public class GroupService {
             member.setUser(user);
             groupMemberRepository.save(member);
             memberIds.add(userId);
-            UserDto userDto = new UserDto();
-            userDto.setId(user.getId());
-            userDto.setUsername(user.getUsername());
-            userDto.setEmail(user.getEmail());
-            userDto.setFullName(user.getFullName());
-            userDto.setProfilePictureUrl(user.getProfilePictureUrl());
+            UserDto userDto = new UserDto(user, BASE_URL);
             members.add(userDto);
         }
         GroupDto dto = new GroupDto();
@@ -89,12 +87,7 @@ public class GroupService {
                 List<UserDto> members = new ArrayList<>();
                 for (GroupMember m : groupMembers) {
                     User user = m.getUser();
-                    UserDto userDto = new UserDto();
-                    userDto.setId(user.getId());
-                    userDto.setUsername(user.getUsername());
-                    userDto.setEmail(user.getEmail());
-                    userDto.setFullName(user.getFullName());
-                    userDto.setProfilePictureUrl(user.getProfilePictureUrl());
+                    UserDto userDto = new UserDto(user, BASE_URL);
                     members.add(userDto);
                 }
                 dto.setMembers(members);
@@ -116,12 +109,7 @@ public class GroupService {
         List<UserDto> memberDtos = new ArrayList<>();
         for (GroupMember m : members) {
             User user = m.getUser();
-            UserDto userDto = new UserDto();
-            userDto.setId(user.getId());
-            userDto.setUsername(user.getUsername());
-            userDto.setEmail(user.getEmail());
-            userDto.setFullName(user.getFullName());
-            userDto.setProfilePictureUrl(user.getProfilePictureUrl());
+            UserDto userDto = new UserDto(user, BASE_URL);
             memberDtos.add(userDto);
         }
         dto.setMembers(memberDtos);
@@ -182,13 +170,7 @@ public class GroupService {
         List<GroupMember> groupMembers = groupMemberRepository.findAllByGroupId(groupId);
         for (GroupMember m : groupMembers) {
             User user = m.getUser();
-            com.skypeclone.backend.dto.UserDto dto = new com.skypeclone.backend.dto.UserDto();
-            dto.setId(user.getId());
-            dto.setUsername(user.getUsername());
-            dto.setEmail(user.getEmail());
-            dto.setFullName(user.getFullName());
-            dto.setProfilePictureUrl(user.getProfilePictureUrl());
-            dto.setCreatedAt(user.getCreatedAt());
+            com.skypeclone.backend.dto.UserDto dto = new com.skypeclone.backend.dto.UserDto(user, BASE_URL);
             dto.setIsAdmin(user.getId().equals(adminId));
             members.add(dto);
         }
