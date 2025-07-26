@@ -1,4 +1,5 @@
 import Avatar from '@/components/Avatar';
+import ChatFilterButtons from '@/components/chat/ChatFilterButtons';
 import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useGroups, useSetGroups, useUpdateGroup } from '@/context/GroupContext';
@@ -8,18 +9,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    Animated,
-    FlatList,
-    Image,
-    Modal,
-    Pressable,
-    SafeAreaView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View
+  ActivityIndicator,
+  Alert,
+  Animated,
+  FlatList,
+  Image,
+  Modal,
+  Pressable,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View
 } from 'react-native';
 
 // This component can be extracted to its own file later if needed
@@ -81,6 +82,9 @@ const ChatsListScreen = () => {
   const [toggleSearch, setToggleSearch] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedChats, setSelectedChats] = useState(new Set());
+
+  // NEW: Filter state
+  const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'unread', 'groups'
 
   // Animation refs from the new version
   const translateY = useRef(new Animated.Value(0)).current;
@@ -290,9 +294,28 @@ const ChatsListScreen = () => {
     }));
 
     // Combine and sort all chats by timestamp (newest first)
-    return [...groupChatsWithTimestamp, ...privateChatsWithTimestamp]
+    let allChats = [...groupChatsWithTimestamp, ...privateChatsWithTimestamp]
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-  }, [filteredGroupChats, filteredConversations]);
+
+    // Apply filters
+    switch (activeFilter) {
+      case 'unread':
+        allChats = allChats.filter(chat => chat.unreadCount > 0);
+        break;
+      case 'groups':
+        allChats = allChats.filter(chat => chat.isGroup);
+        break;
+      case 'private':
+        allChats = allChats.filter(chat => !chat.isGroup);
+        break;
+      case 'all':
+      default:
+        // No filtering needed
+        break;
+    }
+
+    return allChats;
+  }, [filteredGroupChats, filteredConversations, activeFilter]);
 
   // --- RENDER ITEM: Kept beautiful UI, adapted logic to our data structure ---
   const renderChatItem = ({ item }) => {
@@ -471,6 +494,15 @@ const ChatsListScreen = () => {
           </>
         )}
       </View>
+
+      {/* Filter Buttons */}
+      <ChatFilterButtons
+        activeFilter={activeFilter}
+        onFilterChange={setActiveFilter}
+        unreadCount={mergedChats.filter(chat => chat.unreadCount > 0).length}
+        groupsCount={groups.length}
+        privateCount={conversations.length}
+      />
 
       {/* Search Bar */}
       {toggleSearch && <View style={styles.searchContainer}>
