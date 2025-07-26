@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,8 +24,8 @@ import com.skypeclone.backend.repository.UserRepository;
 @Service
 public class MessageService {
 
-    // Define your base URL here or load from config/env
-    private static final String BASE_URL = "http://192.168.0.151:8080";
+    @Value("${app.baseUrl:http://192.168.0.151:8080}")
+    private String baseUrl;
     @Autowired
     private PrivateChatReadStatusRepository privateChatReadStatusRepository;
     @Autowired
@@ -69,7 +70,7 @@ public class MessageService {
         // Always return full URL for senderProfilePictureUrl
         String senderPic = message.getSender().getProfilePictureUrl();
         if (senderPic != null && !senderPic.isEmpty() && !senderPic.startsWith("http://") && !senderPic.startsWith("https://")) {
-            senderPic = BASE_URL + "/uploads/" + senderPic;
+            senderPic = baseUrl + "/uploads/" + senderPic;
         }
         dto.setSenderProfilePictureUrl(senderPic);
         if (message.getRecipient() != null) {
@@ -78,7 +79,7 @@ public class MessageService {
             // Always return full URL for recipientProfilePictureUrl
             String recipientPic = message.getRecipient().getProfilePictureUrl();
             if (recipientPic != null && !recipientPic.isEmpty() && !recipientPic.startsWith("http://") && !recipientPic.startsWith("https://")) {
-                recipientPic = BASE_URL + "/uploads/" + recipientPic;
+                recipientPic = baseUrl + "/uploads/" + recipientPic;
             }
             dto.setRecipientProfilePictureUrl(recipientPic);
         } else {

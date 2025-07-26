@@ -273,6 +273,27 @@ const ChatsListScreen = () => {
     return groups.filter(group => group.name.toLowerCase().includes(lowerSearch));
   }, [searchText, groups]);
 
+  // Merge and sort group chats and conversations by latest message timestamp
+  const mergedChats = useMemo(() => {
+    // Convert group chats to have a consistent timestamp format
+    const groupChatsWithTimestamp = filteredGroupChats.map(g => ({
+      ...g,
+      isGroup: true,
+      timestamp: g.latestMessage?.timestamp || new Date(0).toISOString() // Use latest message timestamp or epoch if no messages
+    }));
+
+    // Convert private conversations to have consistent format
+    const privateChatsWithTimestamp = filteredConversations.map(c => ({
+      ...c,
+      isGroup: false,
+      timestamp: c.timestamp || new Date(0).toISOString()
+    }));
+
+    // Combine and sort all chats by timestamp (newest first)
+    return [...groupChatsWithTimestamp, ...privateChatsWithTimestamp]
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }, [filteredGroupChats, filteredConversations]);
+
   // --- RENDER ITEM: Kept beautiful UI, adapted logic to our data structure ---
   const renderChatItem = ({ item }) => {
     if (!authData?.user) return null;
@@ -420,11 +441,7 @@ const ChatsListScreen = () => {
     );
   }
 
-  // Merge group chats and conversations for display
-  const mergedChats = [
-    ...filteredGroupChats.map(g => ({ ...g, isGroup: true })),
-    ...filteredConversations
-  ];
+
 
   return (
     <SafeAreaView style={styles.container}>

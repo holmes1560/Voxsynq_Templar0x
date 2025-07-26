@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,8 +25,8 @@ import com.skypeclone.backend.repository.UserRepository;
 
 @Service
 public class GroupService {
-    // Define your base URL here or load from config/env
-    private static final String BASE_URL = "http://192.168.0.151:8080";
+    @Value("${app.baseUrl:http://192.168.0.151:8080}")
+    private String baseUrl;
     @Autowired
     private GroupRepository groupRepository;
     @Autowired
@@ -58,7 +59,7 @@ public class GroupService {
             member.setUser(user);
             groupMemberRepository.save(member);
             memberIds.add(userId);
-            UserDto userDto = new UserDto(user, BASE_URL);
+            UserDto userDto = new UserDto(user, baseUrl);
             members.add(userDto);
         }
         GroupDto dto = new GroupDto();
@@ -87,7 +88,7 @@ public class GroupService {
                 List<UserDto> members = new ArrayList<>();
                 for (GroupMember m : groupMembers) {
                     User user = m.getUser();
-                    UserDto userDto = new UserDto(user, BASE_URL);
+                    UserDto userDto = new UserDto(user, baseUrl);
                     members.add(userDto);
                 }
                 dto.setMembers(members);
@@ -109,7 +110,7 @@ public class GroupService {
         List<UserDto> memberDtos = new ArrayList<>();
         for (GroupMember m : members) {
             User user = m.getUser();
-            UserDto userDto = new UserDto(user, BASE_URL);
+            UserDto userDto = new UserDto(user, baseUrl);
             memberDtos.add(userDto);
         }
         dto.setMembers(memberDtos);
@@ -170,7 +171,7 @@ public class GroupService {
         List<GroupMember> groupMembers = groupMemberRepository.findAllByGroupId(groupId);
         for (GroupMember m : groupMembers) {
             User user = m.getUser();
-            com.skypeclone.backend.dto.UserDto dto = new com.skypeclone.backend.dto.UserDto(user, BASE_URL);
+            com.skypeclone.backend.dto.UserDto dto = new com.skypeclone.backend.dto.UserDto(user, baseUrl);
             dto.setIsAdmin(user.getId().equals(adminId));
             members.add(dto);
         }

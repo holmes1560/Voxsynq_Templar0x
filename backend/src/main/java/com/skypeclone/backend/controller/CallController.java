@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,6 +26,9 @@ import com.skypeclone.backend.service.CallService;
 public class CallController {
     @Autowired
     private CallService callService;
+
+    @Value("${app.baseUrl:http://192.168.0.151:8080}")
+    private String baseUrl;
 
     @PostMapping("/start")
     @PreAuthorize("isAuthenticated()")
@@ -49,7 +53,6 @@ public class CallController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<CallDto>> getCallHistory(Principal principal, @RequestParam Long userId) {
         List<Call> calls = callService.getCallHistoryForUser(userId);
-        String baseUrl = "http://192.168.0.151:8080"; // Use config/env in production
         List<CallDto> dtos = new java.util.ArrayList<>();
         for (Call call : calls) {
             dtos.add(new CallDto(call, baseUrl));

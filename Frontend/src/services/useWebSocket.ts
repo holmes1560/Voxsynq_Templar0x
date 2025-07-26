@@ -3,9 +3,10 @@ import { Client } from '@stomp/stompjs';
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useRef, useState } from 'react';
 import SockJS from 'sockjs-client';
+import { API_CONFIG } from '../config/api';
 
 // Use a relative path. Expo's dev server will proxy this to your backend.
-const WEBSOCKET_URL = 'http://192.168.0.151:8080/ws';
+const WEBSOCKET_URL = API_CONFIG.WEBSOCKET_URL;
 
 export const useWebSocket = (onMessageReceived: (message: any) => void) => {
   const { authData } = useAuth();

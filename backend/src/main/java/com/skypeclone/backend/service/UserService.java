@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -17,8 +18,8 @@ import com.skypeclone.backend.repository.UserRepository;
 @Service
 public class UserService {
 
-    // Define your base URL here or load from config/env
-    private static final String BASE_URL = "http://192.168.0.151:8080";
+    @Value("${app.baseUrl:http://192.168.0.151:8080}")
+    private String baseUrl;
     @Autowired
     private UserRepository userRepository;
 
@@ -82,6 +83,6 @@ public class UserService {
     }
 
     public UserDto convertToDto(User user) {
-        return new UserDto(user, BASE_URL);
+        return new UserDto(user, baseUrl);
     }
 }

@@ -7,6 +7,8 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
@@ -14,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class FileStorageService {
 
+    private static final Logger logger = LoggerFactory.getLogger(FileStorageService.class);
     private final Path fileStorageLocation;
 
     // The directory where uploaded files will be stored.
@@ -25,7 +28,7 @@ public class FileStorageService {
         try {
             Files.createDirectories(this.fileStorageLocation);
             // Log the absolute path for debugging
-            System.out.println("Uploads directory: " + this.fileStorageLocation.toAbsolutePath());
+            logger.info("Uploads directory: {}", this.fileStorageLocation.toAbsolutePath());
         } catch (Exception ex) {
             throw new RuntimeException("Could not create the directory where the uploaded files will be stored.", ex);
         }

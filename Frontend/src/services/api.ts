@@ -1,7 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
+import { API_CONFIG } from '../config/api';
 
-const API_BASE = 'http://192.168.0.151:8080';
-const API_BASE_URL = `${API_BASE}/api`;
+const API_BASE = API_CONFIG.BASE_URL;
+const API_BASE_URL = API_CONFIG.API_BASE_URL;
 
 async function request(endpoint: string, method: 'POST' | 'GET' | 'PUT' | 'DELETE' = 'GET', body?: any) {
   // NEW: Get the token from secure storage

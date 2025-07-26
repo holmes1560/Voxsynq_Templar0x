@@ -65,3 +65,20 @@ dist/
 
 # Sensitive information (example - should not be hardcoded anyway)
 # secrets.properties
+
+# Uploads directory (contains user-uploaded files)
+uploads/
+
+# IDE and editor files
+*.swp
+*.swo
+*~
+
+# OS generated files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Temporary files
+*.tmp
+*.temp
