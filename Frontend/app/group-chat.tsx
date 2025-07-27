@@ -7,9 +7,89 @@ import { Audio } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View, findNodeHandle } from 'react-native';
+import { PanGestureHandler } from 'react-native-gesture-handler';
+import Animated, { Easing, runOnJS, useAnimatedGestureHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import AudioRecorderBar from '../src/components/audio/AudioRecorderBar';
-import CustomModal from '../src/components/CustomModal';
+
+const SWIPE_THRESHOLD = 60;
+const ICON_SIZE = 24;
+const ICON_BG_SIZE = 40;
+const replyIconStaticStyle = {
+  position: 'absolute' as const,
+  left: 0,
+  width: ICON_BG_SIZE,
+  height: ICON_BG_SIZE,
+  borderRadius: ICON_BG_SIZE / 2,
+  backgroundColor: '#fff',
+  alignItems: 'center' as const,
+  justifyContent: 'center' as const,
+  zIndex: 10,
+  shadowColor: '#000',
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.18,
+  shadowRadius: 4,
+  elevation: 6,
+};
+const SwipeableMessageBubble = ({ children, onReply, onLongPressAnimated }: { children: React.ReactNode; onReply: () => void; onLongPressAnimated?: () => void }) => {
+  const translateX = useSharedValue(0);
+  const longPressActive = useSharedValue(false);
+  // Bubble moves at 35% of swipe distance for more resistance
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: translateX.value * 0.35 },
+      { scale: longPressActive.value ? withTiming(0.97, { duration: 180, easing: Easing.out(Easing.cubic) }) : withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) }) },
+    ],
+    opacity: longPressActive.value ? withTiming(0.85, { duration: 180, easing: Easing.out(Easing.cubic) }) : withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) }),
+  }));
+  const iconStyle = useAnimatedStyle(() => {
+    const progress = Math.min(Math.abs(translateX.value) / SWIPE_THRESHOLD, 1);
+    const iconStart = -ICON_BG_SIZE - 32;
+    const iconEnd = 8;
+    const iconLeft = iconStart + (iconEnd - iconStart) * progress;
+    return {
+      left: iconLeft,
+      opacity: progress,
+      transform: [{ scale: 0.7 + 0.5 * progress }],
+    };
+  });
+  const onGestureEvent = useAnimatedGestureHandler({
+    onActive: (event) => {
+      translateX.value = Math.min(0, event.translationX);
+    },
+    onEnd: () => {
+      if (translateX.value < -SWIPE_THRESHOLD) {
+        runOnJS(onReply)();
+      }
+      translateX.value = withSpring(0, { damping: 12, stiffness: 180 });
+    },
+  });
+  // Long press handlers
+  const handleLongPress = () => {
+    longPressActive.value = true;
+    onLongPressAnimated && onLongPressAnimated();
+  };
+  const handlePressOut = () => {
+    longPressActive.value = false;
+  };
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', position: 'relative' }}>
+      <Animated.View
+        style={[replyIconStaticStyle, iconStyle, { top: undefined, bottom: undefined }]}
+        pointerEvents="none"
+      >
+        <Ionicons name="return-up-back" size={ICON_SIZE} color="#2196F3" />
+      </Animated.View>
+      <PanGestureHandler onGestureEvent={onGestureEvent} activeOffsetX={[-10, 10]} failOffsetY={[-10, 10]}>
+        <Animated.View style={[{ flex: 1 }, animStyle]}>
+          <Pressable style={{ flex: 1 }} onLongPress={handleLongPress} onPressOut={handlePressOut}>
+            {children}
+          </Pressable>
+        </Animated.View>
+      </PanGestureHandler>
+    </View>
+  );
+};
 
 const GroupChatScreen = () => {
   const { groupId, groupName } = useLocalSearchParams();
@@ -354,11 +434,56 @@ const GroupChatScreen = () => {
   };
 
   // Update renderItem to show audio messages
+  const MessageBubbleWithPopover = ({ item, userId, isThisPlaying, readReceiptIcon, audioDurationSec, pauseAudio, playAudio, audioProgress, handleLongPress }) => {
+    const bubbleRef = React.useRef(null);
+    const handleBubbleLongPress = () => {
+      const nodeHandle = findNodeHandle(bubbleRef.current);
+      handleLongPress(item);
+    };
+    return (
+      <>
+        <View ref={bubbleRef} collapsable={false}>
+          <SwipeableMessageBubble onReply={() => {/* TODO: set reply state for group chat */}} onLongPressAnimated={handleBubbleLongPress}>
+            <View style={[styles.messageBubble, item.senderId === userId ? styles.myMessage : styles.otherMessage]}>
+              <Text style={styles.sender}>{item.senderUsername}</Text>
+              {item.imageUrl && (
+                <Image source={{ uri: item.imageUrl }} style={styles.messageImage} />
+              )}
+              {item.audioUrl ? (
+                <View style={{ width: 180 }}>
+                  <Pressable
+                    onPress={() => (isThisPlaying ? pauseAudio() : playAudio(item.audioUrl))}
+                    style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}
+                  >
+                    <Ionicons name={isThisPlaying ? 'pause' : 'play'} size={24} color="#007AFF" />
+                    <View style={{ flex: 1, height: 8, backgroundColor: '#e0e0e0', borderRadius: 4, marginLeft: 8, marginRight: 8, justifyContent: 'center' }}>
+                      <View style={{ width: isThisPlaying ? `${Math.round(audioProgress * 100)}%` : '0%', height: 8, backgroundColor: '#007AFF', borderRadius: 4 }} />
+                    </View>
+                  </Pressable>
+                  {audioDurationSec !== null && (
+                    <Text style={{ position: 'absolute', top: -18, right: 0, fontSize: 12, color: '#007AFF', fontWeight: 'bold' }}>{audioDurationSec}s</Text>
+                  )}
+                </View>
+              ) : (
+                <Text style={styles.messageText}>{item.content}</Text>
+              )}
+              <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', marginTop: 4 }}>
+                <Text style={styles.timestamp}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+                {item.senderId === userId && readReceiptIcon}
+              </View>
+            </View>
+          </SwipeableMessageBubble>
+        </View>
+      </>
+    );
+  };
+
   const renderItem = ({ item }) => {
+    if (!authData || !authData.user) return null;
+    const isMyMessage = item.senderId === authData.user.id;
     // Calculate duration in seconds for audio messages
     const audioDurationSec = item.audioDurationMillis ? Math.round(item.audioDurationMillis / 1000) : null;
     const isThisPlaying = playingAudioUrl === item.audioUrl && isPlaying;
-    const isMyMessage = item.senderId === authData.user.id;
     // Use group.members to get member IDs
     const members = (group?.members || []).map(m => m.id);
     // Determine group read receipt icon
@@ -375,34 +500,17 @@ const GroupChatScreen = () => {
       }
     }
     return (
-      <View style={[styles.messageBubble, item.senderId === authData.user.id ? styles.myMessage : styles.otherMessage]}>
-        <Text style={styles.sender}>{item.senderUsername}</Text>
-        {item.imageUrl && (
-          <Image source={{ uri: item.imageUrl }} style={styles.messageImage} />
-        )}
-        {item.audioUrl ? (
-          <View style={{ width: 180 }}>
-            <Pressable
-              onPress={() => (isThisPlaying ? pauseAudio() : playAudio(item.audioUrl))}
-              style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}
-            >
-              <Ionicons name={isThisPlaying ? 'pause' : 'play'} size={24} color="#007AFF" />
-              <View style={{ flex: 1, height: 8, backgroundColor: '#e0e0e0', borderRadius: 4, marginLeft: 8, marginRight: 8, justifyContent: 'center' }}>
-                <View style={{ width: isThisPlaying ? `${Math.round(audioProgress * 100)}%` : '0%', height: 8, backgroundColor: '#007AFF', borderRadius: 4 }} />
-              </View>
-            </Pressable>
-            {audioDurationSec !== null && (
-              <Text style={{ position: 'absolute', top: -18, right: 0, fontSize: 12, color: '#007AFF', fontWeight: 'bold' }}>{audioDurationSec}s</Text>
-            )}
-          </View>
-        ) : (
-          <Text style={styles.messageText}>{item.content}</Text>
-        )}
-        <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', marginTop: 4 }}>
-          <Text style={styles.timestamp}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
-          {isMyMessage && readReceiptIcon}
-        </View>
-      </View>
+      <MessageBubbleWithPopover
+        item={item}
+        userId={authData.user.id}
+        isThisPlaying={isThisPlaying}
+        readReceiptIcon={readReceiptIcon}
+        audioDurationSec={audioDurationSec}
+        pauseAudio={pauseAudio}
+        playAudio={playAudio}
+        audioProgress={audioProgress}
+        handleLongPress={handleLongPress}
+      />
     );
   };
 
@@ -438,6 +546,11 @@ const GroupChatScreen = () => {
         </View>
       </View>
     );
+  };
+
+  const handleLongPress = (message) => {
+    // This function is now only for the swipeable bubble
+    // No popover logic here
   };
 
   return (
@@ -489,16 +602,6 @@ const GroupChatScreen = () => {
           </View>
         )}
       </KeyboardAvoidingView>
-      <CustomModal
-        visible={photoPickerVisible}
-        onClose={() => setPhotoPickerVisible(false)}
-        title="Send Photo"
-        actions={[
-          { label: 'Take Photo', onPress: handleTakePhoto },
-          { label: 'Choose from Gallery', onPress: handleChooseFromGallery },
-          { label: 'Cancel', onPress: () => setPhotoPickerVisible(false), color: '#D32F2F' },
-        ]}
-      />
     </SafeAreaView>
   );
 };

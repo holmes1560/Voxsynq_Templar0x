@@ -92,6 +92,8 @@ export const messageService = {
     // Corrected endpoint: /groups/${groupId}/read-status
     return request(`/groups/${groupId}/read-status`, 'GET');
   },
+  editGroupMessage: (messageId: number, content: string) => request(`/messages/${messageId}`, 'PUT', { content }),
+  deleteGroupMessage: (messageId: number) => request(`/messages/${messageId}`, 'DELETE'),
 };
 
 // File upload service

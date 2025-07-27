@@ -10,6 +10,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useCallback, useContext, useEffect } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Onboarding from './(auth)/Onboarding';
 
 // Keep the splash screen visible while we figure out if the user is logged in
@@ -193,10 +194,12 @@ const InitialLayout = () => {
 // It wraps EVERYTHING in the AuthProvider so all screens can access the auth state.
 export default function RootLayout() {
   return (
-    <ActionSheetProvider>
-      <AuthProvider>
-        <InitialLayout />
-      </AuthProvider>
-    </ActionSheetProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ActionSheetProvider>
+        <AuthProvider>
+          <InitialLayout />
+        </AuthProvider>
+      </ActionSheetProvider>
+    </GestureHandlerRootView>
   );
 }
