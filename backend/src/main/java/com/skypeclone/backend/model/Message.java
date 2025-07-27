@@ -35,6 +35,22 @@ public class Message {
     @JoinColumn(name = "group_id", nullable = true)
     private Group group;
 
+    @ManyToOne
+    @JoinColumn(name = "reply_to_id", nullable = true)
+    private Message replyTo;
+
+    @Column(name = "edited", nullable = false)
+    private boolean edited = false;
+
+    @Column(name = "edited_at", nullable = true)
+    private Instant editedAt;
+
+    @Column(name = "deleted", nullable = false)
+    private boolean deleted = false;
+
+    @Column(name = "deleted_at", nullable = true)
+    private Instant deletedAt;
+
     @Column(columnDefinition = "TEXT", nullable = true)
     private String content;
 

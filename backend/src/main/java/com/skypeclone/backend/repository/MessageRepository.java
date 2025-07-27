@@ -43,4 +43,6 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
 
     @Query("SELECT COUNT(m) FROM Message m WHERE ((m.sender = :user1 AND m.recipient = :user2) OR (m.sender = :user2 AND m.recipient = :user1)) AND m.timestamp > :timestamp AND m.sender <> :user1")
     long countByUsersAndTimestampGreaterThan(@Param("user1") com.skypeclone.backend.model.User user1, @Param("user2") com.skypeclone.backend.model.User user2, @Param("timestamp") java.time.Instant timestamp, @Param("user1") com.skypeclone.backend.model.User sender);
+
+    List<Message> findAllByIdIn(List<Long> ids);
 }

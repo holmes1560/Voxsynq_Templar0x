@@ -135,6 +135,56 @@ public class MessageService {
         return convertToDto(saved);
     }
 
+    public Message replyToMessage(Long senderId, Long recipientId, String content, Long replyToId) {
+        User sender = userRepository.findById(senderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Sender not found with id: " + senderId));
+        User recipient = userRepository.findById(recipientId)
+                .orElseThrow(() -> new ResourceNotFoundException("Recipient not found with id: " + recipientId));
+        Message replyTo = messageRepository.findById(replyToId)
+                .orElseThrow(() -> new ResourceNotFoundException("Message to reply to not found: " + replyToId));
+        Message message = new Message();
+        message.setSender(sender);
+        message.setRecipient(recipient);
+        message.setContent(content);
+        message.setTimestamp(Instant.now());
+        message.setReplyTo(replyTo);
+        return messageRepository.save(message);
+    }
+
+    public Message editMessage(Long messageId, Long userId, String newContent) {
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new ResourceNotFoundException("Message not found: " + messageId));
+        if (!message.getSender().getId().equals(userId)) {
+            throw new RuntimeException("You can only edit your own messages.");
+        }
+        message.setContent(newContent);
+        message.setEdited(true);
+        message.setEditedAt(Instant.now());
+        return messageRepository.save(message);
+    }
+
+    public void deleteMessage(Long messageId, Long userId) {
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new ResourceNotFoundException("Message not found: " + messageId));
+        if (!message.getSender().getId().equals(userId)) {
+            throw new RuntimeException("You can only delete your own messages.");
+        }
+        message.setDeleted(true);
+        message.setDeletedAt(Instant.now());
+        messageRepository.save(message);
+    }
+
+    public void deleteMessages(List<Long> messageIds, Long userId) {
+        List<Message> messages = messageRepository.findAllByIdIn(messageIds);
+        for (Message message : messages) {
+            if (message.getSender().getId().equals(userId)) {
+                message.setDeleted(true);
+                message.setDeletedAt(Instant.now());
+            }
+        }
+        messageRepository.saveAll(messages);
+    }
+
     @Transactional
     public void updateLastReadTimestampPrivate(User user, User otherUser, Long timestamp) {
         PrivateChatReadStatus status = privateChatReadStatusRepository.findByUserAndOtherUser(user, otherUser)

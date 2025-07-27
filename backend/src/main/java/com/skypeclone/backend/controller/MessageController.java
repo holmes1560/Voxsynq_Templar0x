@@ -1,5 +1,6 @@
 package com.skypeclone.backend.controller;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,6 +9,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.skypeclone.backend.dto.MessageDto;
+import com.skypeclone.backend.model.Message;
 import com.skypeclone.backend.model.User;
 import com.skypeclone.backend.repository.GroupMemberRepository;
 import com.skypeclone.backend.security.services.UserDetailsImpl;
@@ -79,6 +82,43 @@ public class MessageController {
         }
 
         return ResponseEntity.ok(saved);
+    }
+
+    @PostMapping("/reply")
+    public ResponseEntity<MessageDto> replyToMessage(@RequestBody MessageDto messageDto, @RequestParam Long replyToId) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
+        Long senderId = userDetails.getId();
+        Message message = messageService.replyToMessage(senderId, messageDto.getRecipientId(), messageDto.getContent(), replyToId);
+        return ResponseEntity.ok(messageService.convertToDto(message));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<MessageDto> editMessage(@PathVariable Long id, @RequestBody MessageDto messageDto) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
+        Long userId = userDetails.getId();
+        Message message = messageService.editMessage(id, userId, messageDto.getContent());
+        return ResponseEntity.ok(messageService.convertToDto(message));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteMessage(@PathVariable Long id) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
+        Long userId = userDetails.getId();
+        messageService.deleteMessage(id, userId);
+        return ResponseEntity.ok().build();
+    }
+
+    @DeleteMapping("")
+    public ResponseEntity<Void> deleteMessages(@RequestParam("ids") String ids) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
+        Long userId = userDetails.getId();
+        java.util.List<Long> idList = Arrays.stream(ids.split(",")).map(Long::parseLong).toList();
+        messageService.deleteMessages(idList, userId);
+        return ResponseEntity.ok().build();
     }
 
     @PutMapping("/private/{otherUserId}/read")
