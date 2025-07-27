@@ -1,16 +1,19 @@
 package com.skypeclone.backend;
 
-import com.skypeclone.backend.model.ERole;
-import com.skypeclone.backend.model.Role;
-import com.skypeclone.backend.repository.RoleRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.scheduling.annotation.EnableScheduling;
+
+import com.skypeclone.backend.model.ERole;
+import com.skypeclone.backend.model.Role;
+import com.skypeclone.backend.repository.RoleRepository;
 
 @SpringBootApplication
+@EnableScheduling
 public class SkypeCloneBackendApplication {
 
 	private static final Logger logger = LoggerFactory.getLogger(SkypeCloneBackendApplication.class);

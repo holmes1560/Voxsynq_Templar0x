@@ -15,6 +15,13 @@ public class UserDto {
     private String profilePictureUrl;
     private Instant createdAt;
     private Boolean isAdmin;
+    
+    // Status fields
+    private Boolean isOnline;
+    private String statusText;
+    private String statusColor;
+    private Instant lastSeen;
+    private Instant statusUpdatedAt;
 
     public UserDto(User user, String baseUrl) {
         this.id = user.getId();
@@ -28,6 +35,22 @@ public class UserDto {
         this.profilePictureUrl = pic;
         this.createdAt = user.getCreatedAt();
         this.isAdmin = false;
+        
+        // Status information
+        this.isOnline = user.getIsOnline();
+        this.lastSeen = user.getLastSeen();
+        this.statusUpdatedAt = user.getStatusUpdatedAt();
+        
+        // Create UserStatusDto to get status text and color
+        UserStatusDto statusDto = new UserStatusDto(
+            user.getId(), 
+            user.getUsername(), 
+            user.getIsOnline(), 
+            user.getLastSeen(), 
+            user.getStatusUpdatedAt()
+        );
+        this.statusText = statusDto.getStatusText();
+        this.statusColor = statusDto.getStatusColor();
     }
 
     public boolean isAdmin() {

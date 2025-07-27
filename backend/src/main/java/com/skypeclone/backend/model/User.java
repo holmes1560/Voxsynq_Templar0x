@@ -1,16 +1,28 @@
 package com.skypeclone.backend.model;
 
-import jakarta.persistence.*; // For JPA annotations
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
+
+// For JPA annotations
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
 import lombok.Data; // Lombok annotation for getters, setters, toString, etc.
 import lombok.NoArgsConstructor;
-import lombok.AllArgsConstructor;
-import java.time.Instant;
-
-import java.util.HashSet;
-import java.util.Set;
 
 @Entity // Marks this class as a JPA entity (a table in the database)
 @Table(name = "users", // Specifies the table name in the database
@@ -43,16 +55,20 @@ public class User {
     @Column(nullable = false, updatable = false)
     private Instant createdAt; // <-- ADD THIS FIELD
 
-    @PrePersist
-    protected void onCreate() {
-        createdAt = Instant.now();
-    }
-
     @Size(max = 100)
     private String fullName;
 
     private String profilePictureUrl; // URL to the profile picture
 
+    // Status fields
+    @Column(name = "is_online", nullable = false)
+    private Boolean isOnline = false;
+
+    @Column(name = "last_seen")
+    private Instant lastSeen;
+
+    @Column(name = "status_updated_at")
+    private Instant statusUpdatedAt;
 
     // For Spring Security roles
     @ManyToMany(fetch = FetchType.EAGER) // EAGERly fetch roles with the user
@@ -66,5 +82,13 @@ public class User {
         this.username = username;
         this.email = email;
         this.password = password; // Password should be hashed before saving
+        this.isOnline = false;
+        this.lastSeen = Instant.now();
+        this.statusUpdatedAt = Instant.now();
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = Instant.now();
     }
 }

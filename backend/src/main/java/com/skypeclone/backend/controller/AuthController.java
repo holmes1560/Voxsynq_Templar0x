@@ -1,5 +1,23 @@
 package com.skypeclone.backend.controller;
 
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import com.skypeclone.backend.dto.JwtResponse;
 import com.skypeclone.backend.dto.LoginRequest;
 import com.skypeclone.backend.dto.MessageResponse;
@@ -11,21 +29,9 @@ import com.skypeclone.backend.repository.RoleRepository;
 import com.skypeclone.backend.repository.UserRepository;
 import com.skypeclone.backend.security.jwt.JwtUtils;
 import com.skypeclone.backend.security.services.UserDetailsImpl;
+import com.skypeclone.backend.service.UserStatusService;
 
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @CrossOrigin(origins = "*", maxAge = 3600) // Allow cross-origin requests (useful for development)
 @RestController // Marks this as a REST controller
@@ -46,6 +52,9 @@ public class AuthController {
     @Autowired
     JwtUtils jwtUtils; // For generating JWTs
 
+    @Autowired
+    UserStatusService userStatusService;
+
     @PostMapping("/signin") // Handles POST requests to /api/auth/signin
     public ResponseEntity<?> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
         // Authenticate user with username and password
@@ -62,6 +71,9 @@ public class AuthController {
         List<String> roles = userDetails.getAuthorities().stream()
                 .map(item -> item.getAuthority())
                 .collect(Collectors.toList());
+
+        // Mark user as online
+        userStatusService.markUserOnline(userDetails.getId());
 
         // Return JWT and user info in response
         return ResponseEntity.ok(new JwtResponse(jwt,
@@ -115,5 +127,18 @@ public class AuthController {
         userRepository.save(user); // Save user to database
 
         return ResponseEntity.ok(new MessageResponse("User registered successfully!"));
+    }
+
+    @PostMapping("/signout") // Handles POST requests to /api/auth/signout
+    public ResponseEntity<?> logoutUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof UserDetailsImpl) {
+            UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
+            // Mark user as offline
+            userStatusService.markUserOffline(userDetails.getId());
+        }
+        
+        SecurityContextHolder.clearContext();
+        return ResponseEntity.ok(new MessageResponse("User logged out successfully!"));
     }
 }

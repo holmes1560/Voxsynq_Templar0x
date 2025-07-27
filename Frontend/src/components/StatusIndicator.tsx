@@ -1,26 +1,54 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+
+export type UserStatus = 'online' | 'offline' | 'away';
 
 interface StatusIndicatorProps {
-  isOnline: boolean;
-  size?: 'small' | 'large'; // Add an optional size prop
+  status: UserStatus;
+  size?: 'small' | 'large';
+  showIndicator?: boolean;
 }
 
-const StatusIndicator: React.FC<StatusIndicatorProps> = ({ isOnline, size = 'small' }) => {
-  if (!isOnline) {
+const StatusIndicator: React.FC<StatusIndicatorProps> = ({ 
+  status, 
+  size = 'small', 
+  showIndicator = true 
+}) => {
+  if (!showIndicator) {
     return null;
   }
 
   // Choose the style based on the size prop
   const indicatorStyle = size === 'large' ? styles.indicatorLarge : styles.indicatorSmall;
 
-  return <View style={[styles.indicatorBase, indicatorStyle]} />;
+  // Get color based on status
+  const getStatusColor = () => {
+    switch (status) {
+      case 'online':
+        return '#4CAF50'; // Green
+      case 'away':
+        return '#FF9800'; // Orange/Yellow
+      case 'offline':
+        return '#F44336'; // Red
+      default:
+        return '#9E9E9E'; // Gray
+    }
+  };
+
+  return (
+    <View 
+      style={[
+        styles.indicatorBase, 
+        indicatorStyle, 
+        { backgroundColor: getStatusColor() }
+      ]} 
+    />
+  );
 };
 
 const styles = StyleSheet.create({
   // Base styles common to both sizes
   indicatorBase: {
-    backgroundColor: '#4CAF50', // Online green
     position: 'absolute',
     borderWidth: 2,
     borderColor: '#fff', // White border makes it stand out

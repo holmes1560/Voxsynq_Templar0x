@@ -1,14 +1,18 @@
 import Avatar from '@/components/Avatar';
 import { useAuth } from '@/context/AuthContext';
 import { useCallSignal } from '@/context/CallSignalContext';
+import { useUserStatus } from '@/hooks/useUserStatus';
 import { callService, userService } from '@/services/api';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, SafeAreaView, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 
-const ContactItem = ({ item, router }) => {
+const ContactItem = ({ item, router }: { item: any; router: any }) => {
   const contact = item;
+  
+  // Use the status hook for this contact
+  const { statusData, status, loading: statusLoading } = useUserStatus(contact.id);
 
   const openInfo = () => {
     router.push({
@@ -27,6 +31,8 @@ const ContactItem = ({ item, router }) => {
   const { sendCallSignal } = useCallSignal();
 
   const onVoiceCall = async () => {
+    if (!authData?.user?.id) return;
+    
     try {
       const startedCall = await callService.startCall(authData.user.id, contact.id, 'VOICE');
       sendCallSignal({
@@ -50,6 +56,8 @@ const ContactItem = ({ item, router }) => {
     }
   };
   const onVideoCall = async () => {
+    if (!authData?.user?.id) return;
+    
     try {
       const startedCall = await callService.startCall(authData.user.id, contact.id, 'VIDEO');
       sendCallSignal({
@@ -77,12 +85,14 @@ const ContactItem = ({ item, router }) => {
   return (
     <View style={styles.contactItemContainer}>
       <Pressable style={styles.infoContainer} onPress={openInfo}>
-        <View style={styles.avatar}>
+        <View style={styles.avatarContainer}>
           <Avatar imageUrl={contact.profilePictureUrl} name={contact.username} size={48} />
+          {/* StatusIndicator removed from contact list */}
         </View>
         <View style={styles.contactDetails}>
             <Text style={styles.contactName}>{contact.username}</Text>
             <Text style={styles.contactEmail}>{contact.email}</Text>
+            {/* Remove status text from contact list */}
         </View>
       </Pressable>
 
@@ -263,7 +273,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
   },
-  avatar: {
+  avatarContainer: {
+    position: 'relative',
     width: 48,
     height: 48,
     borderRadius: 24,

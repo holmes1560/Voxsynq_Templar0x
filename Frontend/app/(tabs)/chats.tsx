@@ -3,24 +3,25 @@ import ChatFilterButtons from '@/components/chat/ChatFilterButtons';
 import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useGroups, useSetGroups, useUpdateGroup } from '@/context/GroupContext';
+import { useUserStatus } from '@/hooks/useUserStatus';
 import { chatService, groupService, messageService } from '@/services/api';
 import { useGroupWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  FlatList,
-  Image,
-  Modal,
-  Pressable,
-  SafeAreaView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View
+    ActivityIndicator,
+    Alert,
+    Animated,
+    FlatList,
+    Image,
+    Modal,
+    Pressable,
+    SafeAreaView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View
 } from 'react-native';
 
 // This component can be extracted to its own file later if needed
@@ -59,6 +60,76 @@ const GroupAvatar = ({ imageUrl }) => {
     <View style={styles.avatarFallback}>
       <Ionicons name="people" size={28} color="#007AFF" />
     </View>
+  );
+};
+
+// Add ChatItem component for private chats
+const ChatItem = ({ item, authData, selectedChats, selectionMode, handleChatSelect, handleLongPress, updatePrivateUnreadCount, chatService, router, searchText }) => {
+  // Determine the "other user" from the conversation data
+  const otherUser = item.senderId === authData.user.id
+    ? { id: item.recipientId, name: item.recipientUsername }
+    : { id: item.senderId, name: item.senderUsername };
+
+  const { status, loading: statusLoading } = useUserStatus(otherUser.id);
+
+  const isSelected = selectedChats.has(item.id);
+
+  // Determine the preview text for the last message
+  let previewText = '';
+  if (item.content && item.content.trim() !== '') {
+    previewText = item.content;
+  } else if (item.imageUrl) {
+    previewText = '[Photo]';
+  } else if (item.audioUrl) {
+    previewText = '[Audio]';
+  } else {
+    previewText = '';
+  }
+
+  return (
+    <Pressable
+      style={[styles.chatItem, isSelected && styles.chatItemSelectionMode]}
+      onPress={async () => {
+        if (selectionMode) {
+          handleChatSelect(item.id);
+        } else {
+          // Mark private chat as read
+          if (item.timestamp) {
+            await chatService.markPrivateAsRead(otherUser.id, new Date(item.timestamp).getTime() + 1);
+            await updatePrivateUnreadCount(otherUser.id);
+          }
+          router.push({ pathname: `/chat/${otherUser.id}`, params: { contactName: otherUser.name } });
+        }
+      }}
+      onLongPress={() => handleLongPress(item.id)}
+    >
+      {selectionMode && (
+        <Pressable
+          style={[styles.selectionCircle, isSelected && styles.selectionCircleSelected]}
+          onPress={() => handleChatSelect(item.id)}
+        >
+          {isSelected && <Ionicons name="checkmark" size={16} color="#fff" />}
+        </Pressable>
+      )}
+      <View style={styles.avatarContainer}>
+        <Avatar imageUrl={item.senderId === authData.user.id ? item.recipientProfilePictureUrl : item.senderProfilePictureUrl} name={otherUser.name} size={52} />
+        <StatusIndicator status={status} size="small" showIndicator={!statusLoading} />
+        {item.unreadCount > 0 && (
+          <View style={styles.unreadBadge}>
+            <Text style={styles.unreadBadgeText}>{item.unreadCount > 99 ? '99+' : item.unreadCount}</Text>
+          </View>
+        )}
+      </View>
+      <View style={styles.chatInfo}>
+        <View style={styles.chatHeader}>
+          <Text style={styles.chatName}><HighlightedText text={otherUser.name} highlight={searchText} /></Text>
+          <Text style={styles.chatTime}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+        </View>
+        <View style={styles.chatFooter}>
+          <Text style={styles.lastMessage} numberOfLines={1}><HighlightedText text={previewText} highlight={searchText} /></Text>
+        </View>
+      </View>
+    </Pressable>
   );
 };
 
@@ -524,7 +595,22 @@ const ChatsListScreen = () => {
       {/* Main List */}
       <FlatList
         data={toggleSearch ? mergedChats : mergedChats}
-        renderItem={renderChatItem}
+        renderItem={({ item }) =>
+          item.isGroup
+            ? renderChatItem({ item })
+            : <ChatItem
+                item={item}
+                authData={authData}
+                selectedChats={selectedChats}
+                selectionMode={selectionMode}
+                handleChatSelect={handleChatSelect}
+                handleLongPress={handleLongPress}
+                updatePrivateUnreadCount={updatePrivateUnreadCount}
+                chatService={chatService}
+                router={router}
+                searchText={searchText}
+              />
+        }
         keyExtractor={item => item.isGroup ? `group-${item.id}` : item.id.toString()}
         contentContainerStyle={styles.listContent}
         ItemSeparatorComponent={() => <View style={styles.separator} />}

@@ -63,6 +63,12 @@ export const userService = {
   updateMe: (data: any) => request('/users/me', 'PUT', data),
   changePassword: (data: any) => request('/users/me/password', 'PUT', data),
   deleteMe: () => request('/users/me', 'DELETE'),
+  
+  // User status methods
+  getUserStatus: (userId: number) => request(`/user-status/${userId}`, 'GET'),
+  getMyStatus: () => request('/user-status/my-status', 'GET'),
+  getAllUsersStatus: () => request('/user-status/all', 'GET'),
+  updateLastSeen: () => request('/user-status/update-last-seen', 'POST'),
 };
 
 export const messageService = {

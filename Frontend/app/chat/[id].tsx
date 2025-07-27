@@ -2,8 +2,10 @@ import AudioPreviewBar from '@/components/audio/AudioPreviewBar';
 import AudioRecorderBar from '@/components/audio/AudioRecorderBar';
 import Avatar from '@/components/Avatar';
 import StatusIndicator from '@/components/StatusIndicator';
+import UserStatusText from '@/components/UserStatusText';
 import { useAuth } from '@/context/AuthContext';
 import { useCallSignal } from '@/context/CallSignalContext';
+import { useUserStatus } from '@/hooks/useUserStatus';
 import { callService, fileService, messageService } from '@/services/api';
 import { usePrivateReadStatusWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { useActionSheet } from '@expo/react-native-action-sheet';
@@ -77,6 +79,9 @@ const ChatDetailScreen = () => {
   // Add state for recipient's last read timestamp
   const [recipientLastRead, setRecipientLastRead] = useState<number>(0);
   const [contactProfilePictureUrl, setContactProfilePictureUrl] = useState<string | null>(null);
+
+  // Add user status hook for the contact
+  const { statusData, status, loading: statusLoading } = useUserStatus(Number(contactId));
 
   // Subscribe to real-time private chat read status updates
   usePrivateReadStatusWebSocket(Number(contactId), (payload) => {
@@ -587,12 +592,16 @@ const ChatDetailScreen = () => {
           </Pressable>
           <View style={styles.headerMain}>
            <View style={styles.headerAvatarContainer}>
-                 <Avatar imageUrl={contactProfilePictureUrl} name={contactName} size={36} />
-                 <StatusIndicator isOnline={true} />
+                 <View style={{ position: 'relative', width: 36, height: 36 }}>
+                   <Avatar imageUrl={contactProfilePictureUrl} name={contactName} size={36} />
+                   <StatusIndicator status={status} size="small" showIndicator={!statusLoading} />
+                 </View>
            </View>
               <View style={styles.headerTitleContainer}>
                 <Text style={styles.headerTitle} numberOfLines={1}>{contactName || 'Chat'}</Text>
-                <Text style={styles.headerStatus}>Online</Text>
+                {statusData && (
+                  <UserStatusText statusText={statusData.statusText} statusColor={statusData.statusColor} size="small" />
+                )}
               </View>
           </View>
           <View style={styles.headerActions}>

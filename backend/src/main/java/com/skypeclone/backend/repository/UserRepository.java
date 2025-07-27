@@ -1,10 +1,12 @@
 package com.skypeclone.backend.repository;
 
-import com.skypeclone.backend.model.User;
+import java.util.List;
+import java.util.Optional;
+
 import org.springframework.data.jpa.repository.JpaRepository; // Spring Data JPA base repository
 import org.springframework.stereotype.Repository;
 
-import java.util.Optional;
+import com.skypeclone.backend.model.User;
 
 @Repository // Marks this as a Spring Data repository
 public interface UserRepository extends JpaRepository<User, Long> { // <EntityType, PrimaryKeyType>
@@ -15,4 +17,7 @@ public interface UserRepository extends JpaRepository<User, Long> { // <EntityTy
     Boolean existsByUsername(String username); // Check if a username already exists
 
     Boolean existsByEmail(String email); // Check if an email already exists
+    
+    // Find all online users
+    List<User> findByIsOnlineTrue();
 }
