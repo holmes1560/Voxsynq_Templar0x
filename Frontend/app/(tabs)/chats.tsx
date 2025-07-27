@@ -228,6 +228,22 @@ const ChatsListScreen = () => {
 
   // Add WebSocket for real-time updates
   const onMessageReceived = React.useCallback((newMessage) => {
+    // Handle message deletion notifications
+    if (newMessage.type === 'messageDeleted') {
+      // Immediately refresh conversations to remove deleted messages
+      const fetchConversations = async () => {
+        if (!authData) return;
+        try {
+          const convos = await messageService.getConversations();
+          setConversations(convos);
+        } catch (error) {
+          // Optionally handle error
+        }
+      };
+      fetchConversations();
+      return;
+    }
+
     // Always fetch the latest conversations for consistency
     const fetchConversations = async () => {
       if (!authData) return;
@@ -267,6 +283,36 @@ const ChatsListScreen = () => {
 
   // Listen for real-time group info updates
   useGroupWebSocket((groupUpdate) => {
+    // Handle group message deletion notifications
+    if (groupUpdate.type === 'messageDeleted') {
+      // Refresh groups to update latest message
+      const refreshGroups = async () => {
+        try {
+          const groupsFromApi = await groupService.getGroups();
+          const groupsWithLatest = await Promise.all(groupsFromApi.map(async group => {
+            try {
+              const messages = await messageService.getGroupMessages(group.id);
+              const latest = messages && messages.length > 0
+                ? messages.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))[0]
+                : null;
+              let unreadCount = 0;
+              try {
+                unreadCount = await chatService.getGroupUnreadCount(group.id);
+              } catch {}
+              return { ...group, latestMessage: latest, unreadCount };
+            } catch {
+              return { ...group, latestMessage: null, unreadCount: 0 };
+            }
+          }));
+          setGroups(groupsWithLatest);
+        } catch (error) {
+          // Optionally handle error
+        }
+      };
+      refreshGroups();
+      return;
+    }
+    
     updateGroup(groupUpdate);
   });
 
@@ -484,7 +530,7 @@ const ChatsListScreen = () => {
             handleChatSelect(item.id);
           } else {
             // Mark private chat as read
-            if (item.timestamp) {
+            if (item.timestamp && !isNaN(new Date(item.timestamp).getTime())) {
               await chatService.markPrivateAsRead(otherUser.id, new Date(item.timestamp).getTime() + 1);
               await updatePrivateUnreadCount(otherUser.id);
             }
@@ -513,7 +559,11 @@ const ChatsListScreen = () => {
         <View style={styles.chatInfo}>
           <View style={styles.chatHeader}>
             <Text style={styles.chatName}><HighlightedText text={otherUser.name} highlight={searchText} /></Text>
-            <Text style={styles.chatTime}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
+            <Text style={styles.chatTime}>
+              {item.timestamp && !isNaN(new Date(item.timestamp).getTime()) 
+                ? new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                : ''}
+            </Text>
           </View>
           <View style={styles.chatFooter}>
             <Text style={styles.lastMessage} numberOfLines={1}><HighlightedText text={previewText} highlight={searchText} /></Text>

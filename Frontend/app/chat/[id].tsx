@@ -302,9 +302,11 @@ const ChatDetailScreen = () => {
         } else {
             // If the new message is from the other user and we're in the chat, mark as read instantly
             if (newMessage.senderId !== Number(authData?.user?.id) && contactId && authData?.user) {
-              const latestTimestamp = new Date(newMessage.timestamp).getTime();
-              console.log('Private Chat: Marking as read on message receive', { contactId, latestTimestamp });
-              messageService.markPrivateAsRead(Number(contactId), latestTimestamp + 1);
+              const timestamp = new Date(newMessage.timestamp).getTime();
+              if (!isNaN(timestamp)) {
+                console.log('Private Chat: Marking as read on message receive', { contactId, timestamp });
+                messageService.markPrivateAsRead(Number(contactId), timestamp + 1);
+              }
             }
             return [newMessage, ...previousMessages];
         }
@@ -574,9 +576,11 @@ const ChatDetailScreen = () => {
         const latestMessage = messages[0]; // assuming messages are sorted newest first
         if (latestMessage) {
           const latestTimestamp = new Date(latestMessage.timestamp).getTime();
-          // Mark as read up to the latest message
-          console.log('Private Chat: Marking as read on focus', { contactId, latestTimestamp });
-          messageService.markPrivateAsRead(Number(contactId), latestTimestamp + 1);
+          if (!isNaN(latestTimestamp)) {
+            // Mark as read up to the latest message
+            console.log('Private Chat: Marking as read on focus', { contactId, latestTimestamp });
+            messageService.markPrivateAsRead(Number(contactId), latestTimestamp + 1);
+          }
         }
       }
     }, [messages, contactId, authData?.user])
@@ -589,8 +593,10 @@ const ChatDetailScreen = () => {
       if (latestMessage && latestMessage.senderId !== Number(authData.user.id)) {
         // Only mark as read if the latest message is from the other user
         const latestTimestamp = new Date(latestMessage.timestamp).getTime();
-        console.log('Private Chat: Marking as read on new message', { contactId, latestTimestamp });
-        messageService.markPrivateAsRead(Number(contactId), latestTimestamp + 1);
+        if (!isNaN(latestTimestamp)) {
+          console.log('Private Chat: Marking as read on new message', { contactId, latestTimestamp });
+          messageService.markPrivateAsRead(Number(contactId), latestTimestamp + 1);
+        }
       }
     }
   }, [messages, contactId, authData?.user]);

@@ -107,7 +107,42 @@ public class MessageController {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
         Long userId = userDetails.getId();
+        
+        // Get the message before deleting to know who to notify
+        Message message = messageService.getMessageById(id);
+        if (message == null) {
+            return ResponseEntity.notFound().build();
+        }
+        
         messageService.deleteMessage(id, userId);
+        
+        // Send WebSocket notification to update chat list
+        java.util.Map<String, Object> deleteNotification = new java.util.HashMap<>();
+        deleteNotification.put("type", "messageDeleted");
+        deleteNotification.put("messageId", id);
+        deleteNotification.put("deletedBy", userId);
+        
+        // Notify all relevant users
+        if (message.getGroup() != null) {
+            // Group message - notify all group members
+            List<com.skypeclone.backend.model.GroupMember> members = groupMemberRepository.findAllByGroupId(message.getGroup().getId());
+            for (com.skypeclone.backend.model.GroupMember member : members) {
+                User user = member.getUser();
+                String destination = "/topic/messages." + user.getUsername();
+                messagingTemplate.convertAndSend(destination, deleteNotification);
+                
+                // Also send through group channel for group-specific updates
+                String groupDestination = "/topic/group." + user.getUsername();
+                messagingTemplate.convertAndSend(groupDestination, deleteNotification);
+            }
+        } else {
+            // Private message - notify both sender and recipient
+            String senderDestination = "/topic/messages." + message.getSender().getUsername();
+            String recipientDestination = "/topic/messages." + message.getRecipient().getUsername();
+            messagingTemplate.convertAndSend(senderDestination, deleteNotification);
+            messagingTemplate.convertAndSend(recipientDestination, deleteNotification);
+        }
+        
         return ResponseEntity.ok().build();
     }
 
@@ -117,7 +152,53 @@ public class MessageController {
         UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
         Long userId = userDetails.getId();
         java.util.List<Long> idList = Arrays.stream(ids.split(",")).map(Long::parseLong).toList();
+        
+        // Get messages before deleting to know who to notify
+        List<Message> messages = messageService.getMessagesByIds(idList);
+        java.util.Set<Long> notifiedUsers = new java.util.HashSet<>();
+        
         messageService.deleteMessages(idList, userId);
+        
+        // Send WebSocket notifications
+        for (Message message : messages) {
+            if (message.getSender().getId().equals(userId)) { // Only notify for messages user can delete
+                java.util.Map<String, Object> deleteNotification = new java.util.HashMap<>();
+                deleteNotification.put("type", "messageDeleted");
+                deleteNotification.put("messageId", message.getId());
+                deleteNotification.put("deletedBy", userId);
+                
+                if (message.getGroup() != null) {
+                    // Group message - notify all group members
+                    List<com.skypeclone.backend.model.GroupMember> members = groupMemberRepository.findAllByGroupId(message.getGroup().getId());
+                    for (com.skypeclone.backend.model.GroupMember member : members) {
+                        User user = member.getUser();
+                        if (!notifiedUsers.contains(user.getId())) {
+                            String destination = "/topic/messages." + user.getUsername();
+                            messagingTemplate.convertAndSend(destination, deleteNotification);
+                            
+                            // Also send through group channel for group-specific updates
+                            String groupDestination = "/topic/group." + user.getUsername();
+                            messagingTemplate.convertAndSend(groupDestination, deleteNotification);
+                            
+                            notifiedUsers.add(user.getId());
+                        }
+                    }
+                } else {
+                    // Private message - notify both sender and recipient
+                    if (!notifiedUsers.contains(message.getSender().getId())) {
+                        String senderDestination = "/topic/messages." + message.getSender().getUsername();
+                        messagingTemplate.convertAndSend(senderDestination, deleteNotification);
+                        notifiedUsers.add(message.getSender().getId());
+                    }
+                    if (!notifiedUsers.contains(message.getRecipient().getId())) {
+                        String recipientDestination = "/topic/messages." + message.getRecipient().getUsername();
+                        messagingTemplate.convertAndSend(recipientDestination, deleteNotification);
+                        notifiedUsers.add(message.getRecipient().getId());
+                    }
+                }
+            }
+        }
+        
         return ResponseEntity.ok().build();
     }
 

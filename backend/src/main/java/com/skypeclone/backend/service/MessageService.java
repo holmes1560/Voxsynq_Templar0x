@@ -216,6 +216,14 @@ public class MessageService {
         messageRepository.saveAll(messages);
     }
 
+    public Message getMessageById(Long messageId) {
+        return messageRepository.findById(messageId).orElse(null);
+    }
+
+    public List<Message> getMessagesByIds(List<Long> messageIds) {
+        return messageRepository.findAllByIdIn(messageIds);
+    }
+
     @Transactional
     public void updateLastReadTimestampPrivate(User user, User otherUser, Long timestamp) {
         PrivateChatReadStatus status = privateChatReadStatusRepository.findByUserAndOtherUser(user, otherUser)
