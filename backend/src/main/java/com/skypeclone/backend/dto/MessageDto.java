@@ -19,4 +19,9 @@ public class MessageDto {
     private Long groupId;
     private String senderProfilePictureUrl;
     private String recipientProfilePictureUrl;
+    
+    // Reply fields
+    private Long replyToMessageId;
+    private String replyToMessageContent;
+    private String replyToMessageSender;
 }

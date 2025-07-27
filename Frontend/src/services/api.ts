@@ -94,6 +94,8 @@ export const messageService = {
   },
   editGroupMessage: (messageId: number, content: string) => request(`/messages/${messageId}`, 'PUT', { content }),
   deleteGroupMessage: (messageId: number) => request(`/messages/${messageId}`, 'DELETE'),
+  editPrivateMessage: (messageId: number, content: string) => request(`/messages/${messageId}`, 'PUT', { content }),
+  deletePrivateMessage: (messageId: number) => request(`/messages/${messageId}`, 'DELETE'),
 };
 
 // File upload service

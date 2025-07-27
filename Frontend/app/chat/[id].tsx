@@ -11,9 +11,10 @@ import { usePrivateReadStatusWebSocket, useWebSocket } from '@/services/useWebSo
 import { useActionSheet } from '@expo/react-native-action-sheet';
 import { Ionicons } from "@expo/vector-icons";
 import { Audio } from 'expo-av';
+import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
@@ -21,6 +22,7 @@ import {
     FlatList,
     Image,
     KeyboardAvoidingView,
+    Modal,
     Platform,
     Pressable,
     SafeAreaView,
@@ -32,6 +34,7 @@ import {
 import { PanGestureHandler } from 'react-native-gesture-handler';
 import ImageViewing from 'react-native-image-viewing';
 import Animated, { Easing, runOnJS, useAnimatedGestureHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import CustomModal from '../../src/components/CustomModal';
 
 type ChatMessage = any;
 
@@ -66,7 +69,7 @@ const replyIconStaticStyle = {
   elevation: 6,
 };
 
-const SwipeableMessageBubble = ({ children, onReply }: { children: React.ReactNode; onReply: () => void }) => {
+const SwipeableMessageBubble = ({ children, onReply, onLongPressAnimated }: { children: React.ReactNode; onReply: () => void; onLongPressAnimated?: () => void }) => {
   const translateX = useSharedValue(0);
   const longPressActive = useSharedValue(false);
   // Bubble moves at 35% of swipe distance for more resistance
@@ -103,6 +106,7 @@ const SwipeableMessageBubble = ({ children, onReply }: { children: React.ReactNo
   // Long press handlers
   const handleLongPress = () => {
     longPressActive.value = true;
+    onLongPressAnimated && onLongPressAnimated();
   };
   const handlePressOut = () => {
     longPressActive.value = false;
@@ -161,7 +165,113 @@ const ChatDetailScreen = () => {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [replyState, setReplyState] = useState<ChatMessage | null>(null);
 
+  // Add ref for TextInput to focus it when reply gesture is performed
+  const textInputRef = useRef<TextInput>(null);
+
+  // Add state for message action popover
+  const [selectedMessage, setSelectedMessage] = useState<ChatMessage | null>(null);
+  const [showMessageActions, setShowMessageActions] = useState(false);
+  const [editingMessage, setEditingMessage] = useState<ChatMessage | null>(null);
+  const [editText, setEditText] = useState('');
+  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+
   const { isConnected, sendCallSignal } = useCallSignal();
+
+  // Function to focus the text input when reply gesture is performed
+  const focusTextInput = () => {
+    if (textInputRef.current) {
+      textInputRef.current.focus();
+    }
+  };
+
+  // Function to handle reply gesture - set reply state and focus input
+  const handleReplyGesture = (message: ChatMessage) => {
+    setReplyState(message);
+    focusTextInput();
+  };
+
+  // Function to handle long press - show message actions
+  const handleMessageLongPress = (message: ChatMessage) => {
+    setSelectedMessage(message);
+    setShowMessageActions(true);
+  };
+
+  // Function to handle reply action
+  const handleReplyAction = () => {
+    setReplyState(selectedMessage);
+    setShowMessageActions(false);
+    setSelectedMessage(null);
+    focusTextInput();
+  };
+
+  // Function to handle copy action
+  const handleCopyAction = async () => {
+    try {
+      await Clipboard.setStringAsync(selectedMessage?.content || '');
+      Alert.alert('Copied!', 'Message copied to clipboard');
+    } catch (error) {
+      Alert.alert('Error', 'Failed to copy message');
+    }
+    setShowMessageActions(false);
+    setSelectedMessage(null);
+  };
+
+  // Function to handle edit action
+  const handleEditAction = () => {
+    setEditingMessage(selectedMessage);
+    setEditText(selectedMessage?.content || '');
+    setShowMessageActions(false);
+    setSelectedMessage(null);
+  };
+
+  // Function to handle delete action
+  const handleDeleteAction = () => {
+    setShowDeleteConfirmation(true);
+    setShowMessageActions(false);
+  };
+
+  // Function to confirm delete
+  const handleConfirmDelete = async () => {
+    try {
+      await messageService.deletePrivateMessage(selectedMessage?.id);
+      setMessages(prev => prev.filter(msg => msg.id !== selectedMessage?.id));
+      Alert.alert('Success', 'Message deleted');
+    } catch (error) {
+      Alert.alert('Error', 'Failed to delete message');
+    }
+    setShowDeleteConfirmation(false);
+    setSelectedMessage(null);
+  };
+
+  // Function to cancel delete
+  const handleCancelDelete = () => {
+    setShowDeleteConfirmation(false);
+    setSelectedMessage(null);
+  };
+
+  // Function to save edited message
+  const handleSaveEdit = async () => {
+    if (!editText.trim() || !editingMessage) return;
+    
+    try {
+      await messageService.editPrivateMessage(editingMessage.id, editText);
+      setMessages(prev => prev.map(msg => 
+        msg.id === editingMessage.id 
+          ? { ...msg, content: editText, edited: true }
+          : msg
+      ));
+      setEditingMessage(null);
+      setEditText('');
+    } catch (error) {
+      Alert.alert('Error', 'Failed to edit message');
+    }
+  };
+
+  // Function to cancel edit
+  const handleCancelEdit = () => {
+    setEditingMessage(null);
+    setEditText('');
+  };
 
   // Add state for recipient's last read timestamp
   const [recipientLastRead, setRecipientLastRead] = useState<number>(0);
@@ -503,9 +613,13 @@ const ChatDetailScreen = () => {
       content: inputText,
       recipientId: contactId,
       recipientUsername: contactName,
+      replyToMessageId: replyState?.id,
+      replyToMessageContent: replyState?.content,
+      replyToMessageSender: replyState?.senderUsername,
     });
 
     setInputText('');
+    setReplyState(null); // Clear reply state after sending
   };
 
   const handleVoiceNote = () => Alert.alert("Feature Coming Soon", "Voice messaging is under development.");
@@ -600,9 +714,17 @@ const ChatDetailScreen = () => {
     const isThisPlaying = playingAudioId === message.id && audioStatus?.isPlaying;
     return (
       <SwipeableMessageBubble
-        onReply={() => setReplyState(message)}
+        onReply={() => handleReplyGesture(message)}
+        onLongPressAnimated={() => handleMessageLongPress(message)}
       >
         <View style={[ styles.messageBubble, isMyMessage ? styles.fromMe : styles.fromThem, isAudio && styles.audioBubble ]}>
+          {/* Reply preview */}
+          {message.replyToMessageId && (
+            <View style={{ backgroundColor: '#f0f0f0', padding: 6, borderRadius: 6, marginBottom: 4, borderLeftWidth: 3, borderLeftColor: '#2196F3' }}>
+              <Text style={{ fontSize: 12, color: '#2196F3', fontWeight: 'bold' }}>Replying to {message.replyToMessageSender}</Text>
+              <Text numberOfLines={1} style={{ fontSize: 12, color: '#666' }}>{message.replyToMessageContent}</Text>
+            </View>
+          )}
           {message.imageUrl ? (
             <Image source={{ uri: message.imageUrl }} style={{ width: 180, height: 180, borderRadius: 12, marginBottom: 6 }} />
           ) : isAudio ? (
@@ -843,6 +965,7 @@ const ChatDetailScreen = () => {
                   placeholder="Type a message..."
                   placeholderTextColor="#999"
                   multiline
+                  ref={textInputRef}
                 />
                 {inputText.trim().length > 0 && (
                   <Pressable style={styles.sendButton} onPress={sendMessageHandler}>
@@ -862,6 +985,91 @@ const ChatDetailScreen = () => {
         imageIndex={0}
         visible={visible}
         onRequestClose={() => setIsVisible(false)}
+      />
+
+      {/* Message Action Popover */}
+      <Modal
+        visible={showMessageActions}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowMessageActions(false)}
+      >
+        <Pressable 
+          style={styles.modalOverlay} 
+          onPress={() => setShowMessageActions(false)}
+        >
+          <View style={styles.messageActionPopover}>
+            <View style={styles.actionItem} onTouchEnd={handleReplyAction}>
+              <Ionicons name="return-up-back" size={20} color="#007AFF" />
+              <Text style={styles.actionText}>Reply</Text>
+            </View>
+            <View style={styles.actionItem} onTouchEnd={handleCopyAction}>
+              <Ionicons name="copy-outline" size={20} color="#007AFF" />
+              <Text style={styles.actionText}>Copy</Text>
+            </View>
+            {selectedMessage?.senderId === Number(authData?.user?.id) && (
+              <>
+                <View style={styles.actionItem} onTouchEnd={handleEditAction}>
+                  <Ionicons name="create-outline" size={20} color="#007AFF" />
+                  <Text style={styles.actionText}>Edit</Text>
+                </View>
+                <View style={styles.actionItem} onTouchEnd={handleDeleteAction}>
+                  <Ionicons name="trash-outline" size={20} color="#FF3B30" />
+                  <Text style={[styles.actionText, { color: '#FF3B30' }]}>Delete</Text>
+                </View>
+              </>
+            )}
+          </View>
+        </Pressable>
+      </Modal>
+
+      {/* Edit Message Modal */}
+      <Modal
+        visible={!!editingMessage}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={handleCancelEdit}
+      >
+        <View style={styles.editModalOverlay}>
+          <View style={styles.editModal}>
+            <Text style={styles.editModalTitle}>Edit Message</Text>
+            <TextInput
+              style={styles.editTextInput}
+              value={editText}
+              onChangeText={setEditText}
+              multiline
+              autoFocus
+              placeholder="Edit your message..."
+            />
+            <View style={styles.editModalActions}>
+              <Pressable style={styles.editCancelButton} onPress={handleCancelEdit}>
+                <Text style={styles.editCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable style={styles.editSaveButton} onPress={handleSaveEdit}>
+                <Text style={styles.editSaveText}>Save</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <CustomModal
+        visible={showDeleteConfirmation}
+        onClose={handleCancelDelete}
+        title="Delete Message"
+        subtitle="Are you sure you want to delete this message? This action cannot be undone."
+        actions={[
+          {
+            label: 'Cancel',
+            onPress: handleCancelDelete,
+          },
+          {
+            label: 'Delete',
+            onPress: handleConfirmDelete,
+            color: '#FF3B30',
+          },
+        ]}
       />
     </>
   );
@@ -984,6 +1192,92 @@ const styles = StyleSheet.create({
     minWidth: 40,
     textAlign: 'center',
     marginRight: 10,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  messageActionPopover: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+    width: '80%',
+    alignItems: 'center',
+  },
+  actionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    width: '100%',
+  },
+  actionText: {
+    marginLeft: 10,
+    fontSize: 16,
+    color: '#333',
+  },
+  editModalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  editModal: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 20,
+    width: '90%',
+    alignItems: 'center',
+  },
+  editModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    marginBottom: 15,
+    color: '#333',
+  },
+  editTextInput: {
+    width: '100%',
+    borderWidth: 1,
+    borderColor: '#ccc',
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 16,
+    minHeight: 100,
+    textAlignVertical: 'top',
+    marginBottom: 20,
+  },
+  editModalActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    width: '100%',
+  },
+  editCancelButton: {
+    backgroundColor: '#e0e0e0',
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+  },
+  editCancelText: {
+    color: '#007AFF',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  editSaveButton: {
+    backgroundColor: '#007AFF',
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+  },
+  editSaveText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 });
 

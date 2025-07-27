@@ -54,7 +54,14 @@ export const useWebSocket = (onMessageReceived: (message: any) => void) => {
     };
   }, [authData?.user?.username, onMessageReceived]);
 
-  const sendMessage = (messagePayload: { content: string; recipientId: string; recipientUsername: string; }) => {
+  const sendMessage = (messagePayload: { 
+    content: string; 
+    recipientId: string; 
+    recipientUsername: string; 
+    replyToMessageId?: number;
+    replyToMessageContent?: string;
+    replyToMessageSender?: string;
+  }) => {
     if (stompClientRef.current?.connected && authData?.user) {
       const fullMessage = {
         senderId: authData.user.id,

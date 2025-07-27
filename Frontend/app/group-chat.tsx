@@ -4,13 +4,15 @@ import { fileService, messageService } from '@/services/api';
 import { useGroupReadStatusWebSocket, useGroupWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { Audio } from 'expo-av';
+import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View, findNodeHandle } from 'react-native';
+import { Alert, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { PanGestureHandler } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedGestureHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import AudioRecorderBar from '../src/components/audio/AudioRecorderBar';
+import CustomModal from '../src/components/CustomModal';
 
 const SWIPE_THRESHOLD = 60;
 const ICON_SIZE = 24;
@@ -95,12 +97,12 @@ const GroupChatScreen = () => {
   const { groupId, groupName } = useLocalSearchParams();
   const { authData } = useAuth();
   const router = useRouter();
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
-  const [recording, setRecording] = useState(null);
-  const [recordedUri, setRecordedUri] = useState(null);
+  const [recording, setRecording] = useState<Audio.Recording | null>(null);
+  const [recordedUri, setRecordedUri] = useState<string | null>(null);
   const [recordingDuration, setRecordingDuration] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [sound, setSound] = useState(null);
@@ -114,8 +116,117 @@ const GroupChatScreen = () => {
   const [isAudioBusy, setIsAudioBusy] = useState(false);
   const [photoPickerVisible, setPhotoPickerVisible] = useState(false);
 
+  // Add ref for TextInput to focus it when reply gesture is performed
+  const textInputRef = useRef<TextInput>(null);
+
   // Add state for group read statuses
   const [groupReadStatuses, setGroupReadStatuses] = useState<Record<number, number>>({});
+
+  // Add reply state for group chat
+  const [replyState, setReplyState] = useState<any>(null);
+
+  // Add state for message action popover
+  const [selectedMessage, setSelectedMessage] = useState<any>(null);
+  const [showMessageActions, setShowMessageActions] = useState(false);
+  const [editingMessage, setEditingMessage] = useState<any>(null);
+  const [editText, setEditText] = useState('');
+  const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
+
+  // Function to focus the text input when reply gesture is performed
+  const focusTextInput = () => {
+    if (textInputRef.current) {
+      textInputRef.current.focus();
+    }
+  };
+
+  // Function to handle reply gesture - set reply state and focus input
+  const handleReplyGesture = (item: any) => {
+    setReplyState(item);
+    focusTextInput();
+  };
+
+  // Function to handle long press - show message actions
+  const handleMessageLongPress = (message: any) => {
+    setSelectedMessage(message);
+    setShowMessageActions(true);
+  };
+
+  // Function to handle reply action
+  const handleReplyAction = () => {
+    setReplyState(selectedMessage);
+    setShowMessageActions(false);
+    setSelectedMessage(null);
+    focusTextInput();
+  };
+
+  // Function to handle copy action
+  const handleCopyAction = async () => {
+    try {
+      await Clipboard.setStringAsync(selectedMessage.content || '');
+      Alert.alert('Copied!', 'Message copied to clipboard');
+    } catch (error) {
+      Alert.alert('Error', 'Failed to copy message');
+    }
+    setShowMessageActions(false);
+    setSelectedMessage(null);
+  };
+
+  // Function to handle edit action
+  const handleEditAction = () => {
+    setEditingMessage(selectedMessage);
+    setEditText(selectedMessage.content || '');
+    setShowMessageActions(false);
+    setSelectedMessage(null);
+  };
+
+  // Function to handle delete action
+  const handleDeleteAction = () => {
+    setShowDeleteConfirmation(true);
+    setShowMessageActions(false);
+  };
+
+  // Function to confirm delete
+  const handleConfirmDelete = async () => {
+    try {
+      await messageService.deleteGroupMessage(selectedMessage.id);
+      setMessages(prev => prev.filter(msg => msg.id !== selectedMessage.id));
+      Alert.alert('Success', 'Message deleted');
+    } catch (error) {
+      Alert.alert('Error', 'Failed to delete message');
+    }
+    setShowDeleteConfirmation(false);
+    setSelectedMessage(null);
+  };
+
+  // Function to cancel delete
+  const handleCancelDelete = () => {
+    setShowDeleteConfirmation(false);
+    setSelectedMessage(null);
+  };
+
+  // Function to save edited message
+  const handleSaveEdit = async () => {
+    if (!editText.trim()) return;
+    
+    try {
+      await messageService.editGroupMessage(editingMessage.id, editText);
+      setMessages(prev => prev.map(msg => 
+        msg.id === editingMessage.id 
+          ? { ...msg, content: editText, edited: true }
+          : msg
+      ));
+      setEditingMessage(null);
+      setEditText('');
+    } catch (error) {
+      Alert.alert('Error', 'Failed to edit message');
+    }
+  };
+
+  // Function to cancel edit
+  const handleCancelEdit = () => {
+    setEditingMessage(null);
+    setEditText('');
+  };
 
   // Subscribe to real-time group read status updates
   useGroupReadStatusWebSocket(Number(groupId), (statuses) => {
@@ -190,8 +301,12 @@ const GroupChatScreen = () => {
         senderId: authData.user.id,
         senderUsername: authData.user.username,
         content: input,
+        replyToMessageId: replyState?.id,
+        replyToMessageContent: replyState?.content,
+        replyToMessageSender: replyState?.senderUsername,
       });
       setInput('');
+      setReplyState(null); // Clear reply state after sending
     } catch (e) {
       // Optionally show error
     }
@@ -223,7 +338,11 @@ const GroupChatScreen = () => {
           senderId: authData.user.id,
           senderUsername: authData.user.username,
           imageUrl,
+          replyToMessageId: replyState?.id,
+          replyToMessageContent: replyState?.content,
+          replyToMessageSender: replyState?.senderUsername,
         });
+        setReplyState(null); // Clear reply state after sending
       } catch (e) {
         Alert.alert('Error', 'Failed to send image.');
       } finally {
@@ -255,7 +374,11 @@ const GroupChatScreen = () => {
           senderId: authData.user.id,
           senderUsername: authData.user.username,
           imageUrl,
+          replyToMessageId: replyState?.id,
+          replyToMessageContent: replyState?.content,
+          replyToMessageSender: replyState?.senderUsername,
         });
+        setReplyState(null); // Clear reply state after sending
       } catch (e) {
         Alert.alert('Error', 'Failed to send image.');
       } finally {
@@ -319,9 +442,13 @@ const GroupChatScreen = () => {
         senderUsername: authData.user.username,
         audioUrl,
         audioDurationMillis: recordingDuration,
+        replyToMessageId: replyState?.id,
+        replyToMessageContent: replyState?.content,
+        replyToMessageSender: replyState?.senderUsername,
       });
       setRecordedUri(null);
       setRecordingDuration(0);
+      setReplyState(null); // Clear reply state after sending
     } catch (e) {
       Alert.alert('Error', 'Failed to send audio message.');
     } finally {
@@ -438,13 +565,20 @@ const GroupChatScreen = () => {
     const bubbleRef = React.useRef(null);
     const handleBubbleLongPress = () => {
       const nodeHandle = findNodeHandle(bubbleRef.current);
-      handleLongPress(item);
+      handleMessageLongPress(item);
     };
     return (
       <>
         <View ref={bubbleRef} collapsable={false}>
-          <SwipeableMessageBubble onReply={() => {/* TODO: set reply state for group chat */}} onLongPressAnimated={handleBubbleLongPress}>
+          <SwipeableMessageBubble onReply={() => handleReplyGesture(item)} onLongPressAnimated={handleBubbleLongPress}>
             <View style={[styles.messageBubble, item.senderId === userId ? styles.myMessage : styles.otherMessage]}>
+              {/* Reply preview */}
+              {item.replyToMessageId && (
+                <View style={{ backgroundColor: '#f0f0f0', padding: 6, borderRadius: 6, marginBottom: 4, borderLeftWidth: 3, borderLeftColor: '#2196F3' }}>
+                  <Text style={{ fontSize: 12, color: '#2196F3', fontWeight: 'bold' }}>Replying to {item.replyToMessageSender}</Text>
+                  <Text numberOfLines={1} style={{ fontSize: 12, color: '#666' }}>{item.replyToMessageContent}</Text>
+                </View>
+              )}
               <Text style={styles.sender}>{item.senderUsername}</Text>
               {item.imageUrl && (
                 <Image source={{ uri: item.imageUrl }} style={styles.messageImage} />
@@ -566,6 +700,16 @@ const GroupChatScreen = () => {
           contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 12 }}
           extraData={audioRenderTick}
         />
+        {/* Reply Preview UI */}
+        {replyState && (
+          <View style={{ backgroundColor: '#eaf4ff', padding: 8, borderLeftWidth: 4, borderLeftColor: '#2196F3', margin: 8, borderRadius: 8 }}>
+            <Text style={{ color: '#2196F3', fontWeight: 'bold' }}>Replying to: {replyState.senderUsername || 'User'}</Text>
+            <Text numberOfLines={1} style={{ color: '#333' }}>{replyState.content}</Text>
+            <Pressable onPress={() => setReplyState(null)} style={{ position: 'absolute', right: 8, top: 8 }}>
+              <Ionicons name="close" size={18} color="#888" />
+            </Pressable>
+          </View>
+        )}
         {isRecording ? (
           <AudioRecorderBar
             duration={recordingDuration}
@@ -588,6 +732,7 @@ const GroupChatScreen = () => {
             <Pressable onPress={handleAudioRecord} style={styles.inputIcon}><Ionicons name="mic" size={24} color="#007AFF" /></Pressable>
             <Pressable onPress={handleImageSend} style={styles.inputIcon}><MaterialIcons name="photo-camera" size={24} color="#007AFF" /></Pressable>
             <TextInput
+              ref={textInputRef}
               style={styles.input}
               value={input}
               onChangeText={setInput}
@@ -602,6 +747,91 @@ const GroupChatScreen = () => {
           </View>
         )}
       </KeyboardAvoidingView>
+
+      {/* Message Action Popover */}
+      <Modal
+        visible={showMessageActions}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowMessageActions(false)}
+      >
+        <Pressable 
+          style={styles.modalOverlay} 
+          onPress={() => setShowMessageActions(false)}
+        >
+          <View style={styles.messageActionPopover}>
+            <View style={styles.actionItem} onTouchEnd={handleReplyAction}>
+              <Ionicons name="return-up-back" size={20} color="#007AFF" />
+              <Text style={styles.actionText}>Reply</Text>
+            </View>
+            <View style={styles.actionItem} onTouchEnd={handleCopyAction}>
+              <Ionicons name="copy-outline" size={20} color="#007AFF" />
+              <Text style={styles.actionText}>Copy</Text>
+            </View>
+            {selectedMessage?.senderId === authData?.user?.id && (
+              <>
+                <View style={styles.actionItem} onTouchEnd={handleEditAction}>
+                  <Ionicons name="create-outline" size={20} color="#007AFF" />
+                  <Text style={styles.actionText}>Edit</Text>
+                </View>
+                <View style={styles.actionItem} onTouchEnd={handleDeleteAction}>
+                  <Ionicons name="trash-outline" size={20} color="#FF3B30" />
+                  <Text style={[styles.actionText, { color: '#FF3B30' }]}>Delete</Text>
+                </View>
+              </>
+            )}
+          </View>
+        </Pressable>
+      </Modal>
+
+      {/* Edit Message Modal */}
+      <Modal
+        visible={!!editingMessage}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={handleCancelEdit}
+      >
+        <View style={styles.editModalOverlay}>
+          <View style={styles.editModal}>
+            <Text style={styles.editModalTitle}>Edit Message</Text>
+            <TextInput
+              style={styles.editTextInput}
+              value={editText}
+              onChangeText={setEditText}
+              multiline
+              autoFocus
+              placeholder="Edit your message..."
+            />
+            <View style={styles.editModalActions}>
+              <Pressable style={styles.editCancelButton} onPress={handleCancelEdit}>
+                <Text style={styles.editCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable style={styles.editSaveButton} onPress={handleSaveEdit}>
+                <Text style={styles.editSaveText}>Save</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <CustomModal
+        visible={showDeleteConfirmation}
+        onClose={handleCancelDelete}
+        title="Delete Message"
+        subtitle="Are you sure you want to delete this message? This action cannot be undone."
+        actions={[
+          {
+            label: 'Cancel',
+            onPress: handleCancelDelete,
+          },
+          {
+            label: 'Delete',
+            onPress: handleConfirmDelete,
+            color: '#FF3B30',
+          },
+        ]}
+      />
     </SafeAreaView>
   );
 };
@@ -715,6 +945,96 @@ const styles = StyleSheet.create({
   },
   headerIcon: {
     padding: 8,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  messageActionPopover: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+    width: 200,
+    padding: 10,
+  },
+  actionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 15,
+    borderRadius: 8,
+  },
+  actionText: {
+    marginLeft: 10,
+    fontSize: 16,
+    color: '#333',
+  },
+  editModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  editModal: {
+    backgroundColor: '#fff',
+    borderRadius: 10,
+    padding: 20,
+    width: '90%',
+    maxWidth: 400,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  editModalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#222',
+    marginBottom: 15,
+    textAlign: 'center',
+  },
+  editTextInput: {
+    borderWidth: 1,
+    borderColor: '#ccc',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    minHeight: 100,
+    textAlignVertical: 'top',
+    marginBottom: 20,
+  },
+  editModalActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+  },
+  editCancelButton: {
+    backgroundColor: '#e0e0e0',
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+  },
+  editCancelText: {
+    color: '#333',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  editSaveButton: {
+    backgroundColor: '#007AFF',
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+  },
+  editSaveText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 });
 

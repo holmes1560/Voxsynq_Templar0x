@@ -39,6 +39,12 @@ public class Message {
     @JoinColumn(name = "reply_to_id", nullable = true)
     private Message replyTo;
 
+    @Column(name = "reply_to_content", columnDefinition = "TEXT", nullable = true)
+    private String replyToContent;
+
+    @Column(name = "reply_to_sender", nullable = true)
+    private String replyToSender;
+
     @Column(name = "edited", nullable = false)
     private boolean edited = false;
 

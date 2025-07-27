@@ -51,6 +51,17 @@ public class MessageService {
         message.setAudioUrl(messageDto.getAudioUrl());
         message.setTimestamp(Instant.now());
         message.setAudioDurationMillis(messageDto.getAudioDurationMillis());
+        
+        // Handle reply fields
+        if (messageDto.getReplyToMessageId() != null) {
+            Message replyToMessage = messageRepository.findById(messageDto.getReplyToMessageId())
+                    .orElse(null);
+            if (replyToMessage != null) {
+                message.setReplyTo(replyToMessage);
+                message.setReplyToContent(messageDto.getReplyToMessageContent());
+                message.setReplyToSender(messageDto.getReplyToMessageSender());
+            }
+        }
 
         return messageRepository.save(message);
     }
@@ -97,6 +108,14 @@ public class MessageService {
         dto.setAudioUrl(message.getAudioUrl());
         dto.setTimestamp(message.getTimestamp());
         dto.setAudioDurationMillis(message.getAudioDurationMillis());
+        
+        // Set reply fields
+        if (message.getReplyTo() != null) {
+            dto.setReplyToMessageId(message.getReplyTo().getId());
+            dto.setReplyToMessageContent(message.getReplyToContent());
+            dto.setReplyToMessageSender(message.getReplyToSender());
+        }
+        
         return dto;
     }
 
@@ -131,6 +150,18 @@ public class MessageService {
         message.setAudioUrl(messageDto.getAudioUrl());
         message.setTimestamp(java.time.Instant.now());
         message.setAudioDurationMillis(messageDto.getAudioDurationMillis());
+        
+        // Handle reply fields
+        if (messageDto.getReplyToMessageId() != null) {
+            Message replyToMessage = messageRepository.findById(messageDto.getReplyToMessageId())
+                    .orElse(null);
+            if (replyToMessage != null) {
+                message.setReplyTo(replyToMessage);
+                message.setReplyToContent(messageDto.getReplyToMessageContent());
+                message.setReplyToSender(messageDto.getReplyToMessageSender());
+            }
+        }
+        
         Message saved = messageRepository.save(message);
         return convertToDto(saved);
     }
