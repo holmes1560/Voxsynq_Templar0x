@@ -129,7 +129,7 @@ public class MessageService {
     }
 
     public List<MessageDto> getGroupMessages(Long groupId) {
-        List<Message> messages = messageRepository.findByGroupIdOrderByTimestampDesc(groupId);
+        List<Message> messages = messageRepository.findByGroupIdAndDeletedFalseOrderByTimestampDesc(groupId);
         List<MessageDto> dtos = new ArrayList<>();
         for (Message m : messages) {
             dtos.add(convertToDto(m));
