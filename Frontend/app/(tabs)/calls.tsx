@@ -7,17 +7,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  FlatList,
-  Pressable,
-  SafeAreaView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View
+    Animated,
+    Easing,
+    FlatList,
+    Pressable,
+    SafeAreaView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View
 } from 'react-native';
 
 // Using a slightly modified HighlightedText component locally for simplicity.
-const HighlightedText = ({ text = '', highlight = '' }) => {
+const HighlightedText = ({ text = '', highlight = '' }: { text: string, highlight: string }) => {
   if (!highlight.trim()) {
     return text; // Return text directly, not wrapped in <Text>
   }
@@ -37,19 +39,54 @@ const HighlightedText = ({ text = '', highlight = '' }) => {
 };
 
 const CallsScreen = () => {
-  const [searchText, setSearchText] = useState('');
-  const [isSearchVisible, setIsSearchVisible] = useState(false);
-  const [callHistory, setCallHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [optimisticCalls, setOptimisticCalls] = useState([]);
+  const [searchText, setSearchText] = useState<string>('');
+  const [isSearchVisible, setIsSearchVisible] = useState<boolean>(false);
+  const [callHistory, setCallHistory] = useState<any[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [optimisticCalls, setOptimisticCalls] = useState<any[]>([]);
   const { authData } = useAuth();
   const router = useRouter();
   const { sendCallSignal } = useCallSignal();
   const endedCallContext = useEndedCall();
+  const [activeFilter, setActiveFilter] = useState('all');
+  const filterAnim = React.useRef(new Animated.Value(0)).current; // 0 for 'all', 1 for 'missed'
+  const listOpacity = React.useRef(new Animated.Value(1)).current;
+
+  // Animate filter indicator
+  const animateFilter = (toMissed: boolean) => {
+    Animated.timing(filterAnim, {
+      toValue: toMissed ? 1 : 0,
+      duration: 250,
+      useNativeDriver: false,
+      easing: Easing.out(Easing.ease),
+    }).start();
+  };
+
+  // Animate list fade
+  const animateList = (cb: () => void) => {
+    Animated.timing(listOpacity, {
+      toValue: 0,
+      duration: 150,
+      useNativeDriver: true,
+    }).start(() => {
+      cb();
+      Animated.timing(listOpacity, {
+        toValue: 1,
+        duration: 150,
+        useNativeDriver: true,
+      }).start();
+    });
+  };
+
+  const handleFilterChange = (filter: string) => {
+    if (filter === activeFilter) return;
+    animateFilter(filter === 'missed');
+    animateList(() => setActiveFilter(filter));
+  };
 
   useEffect(() => {
+    if (!authData || !authData.user) return;
     const fetchCallHistory = async () => {
-      if (!authData?.user?.id) return;
       setLoading(true);
       try {
         const data = await callService.getCallHistory(authData.user.id);
@@ -61,15 +98,17 @@ const CallsScreen = () => {
       }
     };
     fetchCallHistory();
-  }, [authData?.user?.id, endedCallContext.endedCallId]);
+  }, [authData, authData.user, endedCallContext.endedCallId]);
 
-  const getCallIconColor = (call) => {
+  const getCallIconColor = (call: any) => {
+    if (!authData || !authData.user) return '#888';
     if (call.status === 'MISSED') return '#F44336';
-    return call.caller.id === authData?.user?.id ? '#007AFF' : '#4CAF50';
+    return call.caller.id === authData.user.id ? '#007AFF' : '#4CAF50';
   };
 
   // Group consecutive calls (same user, type, direction, within 15 minutes)
-  function groupCalls(calls, userId) {
+  function groupCalls(calls: any[], userId: string | undefined) {
+    if (!userId) return [];
     const grouped = [];
     const FIFTEEN_MIN = 15 * 60 * 1000;
     for (let i = 0; i < calls.length; i++) {
@@ -79,7 +118,7 @@ const CallsScreen = () => {
       const type = call.type;
       const direction = isOutgoing ? 'outgoing' : 'incoming';
       const status = call.status;
-      const startTime = new Date(call.startTime).getTime();
+      const startTime = call.startTime ? new Date(String(call.startTime || '')).getTime() : 0;
       // Try to group with previous
       if (grouped.length > 0) {
         const prev = grouped[grouped.length - 1];
@@ -89,14 +128,14 @@ const CallsScreen = () => {
         const prevType = prevCall.type;
         const prevDirection = prevIsOutgoing ? 'outgoing' : 'incoming';
         const prevStatus = prevCall.status;
-        const prevStartTime = new Date(prevCall.startTime).getTime();
+        const prevStartTime = prevCall.startTime ? new Date(String(prevCall.startTime || '')).getTime() : 0;
         // Group if same user, type, direction, status, and within 15 min
         if (
           otherUser.id === prevOtherUser.id &&
           type === prevType &&
           direction === prevDirection &&
           status === prevStatus &&
-          Math.abs(prevStartTime - startTime) <= FIFTEEN_MIN
+          Math.abs(Number(prevStartTime) - Number(startTime)) <= FIFTEEN_MIN
         ) {
           prev.calls.push(call); // Add to group (oldest last)
           prev.count++;
@@ -111,7 +150,7 @@ const CallsScreen = () => {
   }
 
   // Optimistic update for outgoing call
-  const addOptimisticOutgoingCall = (callee, type) => {
+  const addOptimisticOutgoingCall = (callee: any, type: any) => {
     const now = new Date();
     setOptimisticCalls(prev => [
       {
@@ -129,7 +168,7 @@ const CallsScreen = () => {
   };
 
   // Optimistic update for incoming call
-  const addOptimisticIncomingCall = (caller, type) => {
+  const addOptimisticIncomingCall = (caller: any, type: any) => {
     const now = new Date();
     setOptimisticCalls(prev => [
       {
@@ -152,8 +191,8 @@ const CallsScreen = () => {
     setOptimisticCalls(prev => prev.filter(opt =>
       !callHistory.some(real => {
         // Match by startTime, type, and user ids (within 1 min)
-        const realTime = new Date(real.startTime).getTime();
-        const optTime = new Date(opt.startTime).getTime();
+        const realTime = real.startTime ? new Date(String(real.startTime || '')).getTime() : 0;
+        const optTime = opt.startTime ? new Date(String(opt.startTime || '')).getTime() : 0;
         return (
           real.type === opt.type &&
           real.caller.id === opt.caller.id &&
@@ -165,7 +204,8 @@ const CallsScreen = () => {
   }, [callHistory]);
 
   // Patch outgoing call start to add optimistic entry
-  const patchedStartCall = async (callee, type) => {
+  const patchedStartCall = async (callee: any, type: any) => {
+    if (!authData || !authData.user) return;
     addOptimisticOutgoingCall(callee, type);
     try {
       const startedCall = await callService.startCall(authData.user.id, callee.id, type);
@@ -178,23 +218,43 @@ const CallsScreen = () => {
     }
   };
 
-  const CallHistoryItem = ({ call }) => {
-    const isOutgoing = call.caller.id === authData?.user?.id;
+  const CallHistoryItem = ({ call }: { call: any }) => {
+    if (!authData || !authData.user) return null;
+    const userId = Number(authData.user.id);
+    const isOutgoing = Number(call.caller.id) === userId;
+    const isReceiver = !isOutgoing;
     const callee = isOutgoing ? call.callee : call.caller;
-    const calleeName = callee.username;
-    const calleeAvatar = callee.profilePictureUrl || '';
+    const calleeName = callee?.username ?? '';
+    const calleeAvatar = callee?.profilePictureUrl ?? '';
     const isVideo = call.type === 'VIDEO';
-    const isMissed = call.status === 'MISSED';
+    const isMissed = call.status === 'MISSED' && isReceiver;
+    // Helper for icon
+    const getDirectionOrMissedIcon = () => {
+      if (isMissed) {
+        // Use 'close-circle' as a fallback missed call icon
+        return <Ionicons name="close-circle" size={16} color="#F44336" style={{ marginRight: 4 }} />;
+      }
+      // Outgoing/incoming arrow
+      return (
+        <Ionicons
+          name={isOutgoing ? 'arrow-redo' : 'arrow-undo'}
+          size={16}
+          color="#888"
+          style={{ marginRight: 4 }}
+        />
+      );
+    };
+    // Label
     const directionLabel = isMissed ? 'Missed' : isOutgoing ? 'Outgoing' : 'Incoming';
     const handleCall = async () => {
       try {
         const startedCall = await patchedStartCall(callee, isVideo ? 'VIDEO' : 'VOICE');
         sendCallSignal({
           type: 'CALL_OFFER',
-          fromUserId: authData.user.id,
-          toUserId: callee.id,
+          fromUserId: userId,
+          toUserId: Number(callee.id),
           callId: startedCall.id,
-          fromUserName: authData.user.username,
+          fromUserName: authData!.user!.username ?? '',
           ...(isVideo ? { callType: 'VIDEO' } : { callType: 'VOICE' }),
         });
         router.push({
@@ -203,56 +263,65 @@ const CallsScreen = () => {
             name: calleeName,
             avatar: calleeAvatar,
             callId: startedCall.id,
-            toUserId: callee.id,
+            toUserId: Number(callee.id),
           },
         });
       } catch (e) {
         alert('Failed to start call');
       }
     };
+    const handleInfo = () => {
+      // Pass the array of call IDs in this group
+      const callIds = call.calls ? call.calls.map((c: any) => c.id) : [call.id];
+      router.push({ pathname: '/call-info', params: { callIds: JSON.stringify(callIds) } });
+    };
     return (
       <Pressable style={styles.callItem} onPress={handleCall}>
-        {/* Avatar */}
-        <View style={{ marginRight: 12 }}>
-          <Avatar imageUrl={calleeAvatar} name={calleeName} size={44} />
-        </View>
-        {/* Main content */}
-        <View style={{ flex: 1, justifyContent: 'center' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={[styles.callName, isMissed && { color: '#F44336' }]} numberOfLines={1}>{calleeName}</Text>
-            {call.count > 1 && (
-              <View style={{ backgroundColor: '#007AFF', borderRadius: 10, marginLeft: 8, paddingHorizontal: 7, paddingVertical: 2 }}>
-                <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>{call.count}</Text>
-              </View>
-            )}
+        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+          {/* Avatar */}
+          <View style={{ marginRight: 12 }}>
+            <Avatar imageUrl={calleeAvatar} name={calleeName} size={44} />
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
-            <Ionicons
-              name={isVideo ? (isOutgoing ? 'arrow-redo' : 'arrow-undo') : (isOutgoing ? 'arrow-redo' : 'arrow-undo')}
-              size={16}
-              color="#888"
-              style={{ marginRight: 4 }}
-            />
-            <Ionicons
-              name={isVideo ? 'videocam' : 'call'}
-              size={16}
-              color="#888"
-              style={{ marginRight: 4 }}
-            />
-            <Text style={{ fontSize: 13, color: isMissed ? '#F44336' : '#888', fontWeight: isMissed ? 'bold' : 'normal' }}>{directionLabel}</Text>
+          {/* Main content */}
+          <View style={{ flex: 1, justifyContent: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <Text style={[styles.callName, isMissed && { color: '#F44336' }]} numberOfLines={1}>{calleeName}</Text>
+              {call.count > 1 && (
+                <View style={{ backgroundColor: '#007AFF', borderRadius: 10, marginLeft: 8, paddingHorizontal: 7, paddingVertical: 2 }}>
+                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>{call.count}</Text>
+                </View>
+              )}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+              {getDirectionOrMissedIcon()}
+              <Ionicons
+                name={isVideo ? 'videocam' : 'call'}
+                size={16}
+                color="#888"
+                style={{ marginRight: 4 }}
+              />
+              <Text style={{ fontSize: 13, color: isMissed ? '#F44336' : '#888', fontWeight: isMissed ? 'bold' : 'normal' }}>{directionLabel}</Text>
+            </View>
           </View>
-        </View>
-        {/* Date/time on the right */}
-        <View style={{ minWidth: 70, alignItems: 'flex-end', justifyContent: 'center' }}>
-          <Text style={{ fontSize: 13, color: '#888' }}>{call.startTime ? new Date(call.startTime).toLocaleString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' }) : ''}</Text>
+          {/* Date/time */}
+          <View style={{ minWidth: 70, alignItems: 'flex-end', justifyContent: 'center' }}>
+            <Text style={{ fontSize: 13, color: '#888' }}>{call.startTime ? new Date(String(call.startTime || '')).toLocaleString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' }) : ''}</Text>
+          </View>
+          {/* Info icon at far right */}
+          <Pressable onPress={handleInfo} style={{ marginLeft: 12, padding: 6, alignSelf: 'center' }}>
+            <Ionicons name="information-circle-outline" size={20} color="#007AFF" />
+          </Pressable>
         </View>
       </Pressable>
     );
   };
 
-  function getDuration(start, end) {
+  function getDuration(start: string | undefined, end: string | undefined) {
     if (!start || !end) return '';
-    const diff = (new Date(end) - new Date(start)) / 1000;
+    const startDate = start ? new Date(String(start)) : null;
+    const endDate = end ? new Date(String(end)) : null;
+    if (!startDate || !endDate || isNaN(startDate.getTime()) || isNaN(endDate.getTime())) return '';
+    const diff = (endDate.getTime() - startDate.getTime()) / 1000;
     const min = Math.floor(diff / 60);
     const sec = Math.floor(diff % 60);
     return `${min}:${sec.toString().padStart(2, '0')}`;
@@ -260,17 +329,33 @@ const CallsScreen = () => {
 
   // Filter logic adapted for just call history
   const filteredCallHistory = useMemo(() => {
+      if (!authData || !authData.user) return [];
       let sorted = [...optimisticCalls, ...callHistory];
-      sorted.sort((a, b) => new Date(b.startTime) - new Date(a.startTime)); // Latest first
-      if (!searchText.trim()) return groupCalls(sorted, authData?.user?.id);
+      sorted.sort((a, b) => {
+        const aTime = a.startTime ? new Date(String(a.startTime || '')).getTime() : 0;
+        const bTime = b.startTime ? new Date(String(b.startTime || '')).getTime() : 0;
+        return bTime - aTime;
+      }); // Latest first
+      if (!searchText.trim()) return groupCalls(sorted, authData.user.id);
       const lowerSearch = searchText.toLowerCase();
       const filtered = sorted.filter(call => {
-        const name = call.caller.id === authData?.user?.id ? call.callee.username : call.caller.username;
+        const name = call.caller.id === authData.user.id ? call.callee.username : call.caller.username;
         return name.toLowerCase().includes(lowerSearch) ||
-          (call.startTime && new Date(call.startTime).toLocaleString().toLowerCase().includes(lowerSearch));
+          (call.startTime && new Date(String(call.startTime || '')).toLocaleString().toLowerCase().includes(lowerSearch));
       });
-      return groupCalls(filtered, authData?.user?.id);
-  }, [searchText, callHistory, optimisticCalls, authData?.user?.id]);
+      return groupCalls(filtered, authData.user.id);
+  }, [searchText, callHistory, optimisticCalls, authData, authData.user]);
+
+  // Filtered by missed if needed
+  const filteredAndMissed = useMemo(() => {
+    if (activeFilter === 'missed') {
+      return filteredCallHistory.filter(call => call.status === 'MISSED');
+    }
+    return filteredCallHistory;
+  }, [filteredCallHistory, activeFilter]);
+
+  // Count missed calls for the filter badge
+  const missedCount = filteredCallHistory.filter(call => call.status === 'MISSED').length;
 
   // Debug: log grouped calls
   useEffect(() => {
@@ -285,6 +370,52 @@ const CallsScreen = () => {
         <View style={styles.headerActions}>
           <Pressable onPress={() => setIsSearchVisible(!isSearchVisible)}>
             <Ionicons name="search" size={24} color="#007AFF" />
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Filter Tabs */}
+      <View style={{ alignItems: 'center', marginVertical: 8 }}>
+        <View style={{ width: 248, height: 40, backgroundColor: '#f0f0f0', borderRadius: 20, flexDirection: 'row', alignItems: 'center', position: 'relative', overflow: 'hidden' }}>
+          {/* Animated indicator */}
+          <Animated.View
+            style={{
+              position: 'absolute',
+              top: 4,
+              left: 4,
+              width: 120,
+              height: 32,
+              borderRadius: 16,
+              backgroundColor: '#007AFF',
+              transform: [{ translateX: filterAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 124] }) }],
+              zIndex: 1,
+            }}
+          />
+          {/* All filter */}
+          <Pressable
+            style={{ width: 120, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center', zIndex: 2 }}
+            onPress={() => handleFilterChange('all')}
+          >
+            <Text style={{ color: activeFilter === 'all' ? '#fff' : '#666', fontWeight: '600', fontSize: 16 }}>All</Text>
+          </Pressable>
+          {/* Missed filter */}
+          <Pressable
+            style={{ width: 120, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center', zIndex: 2, flexDirection: 'row' }}
+            onPress={() => handleFilterChange('missed')}
+          >
+            <Text style={{ color: activeFilter === 'missed' ? '#fff' : '#666', fontWeight: '600', fontSize: 16 }}>Missed</Text>
+            <View style={{
+              backgroundColor: activeFilter === 'missed' ? '#fff' : '#F44336',
+              borderRadius: 10,
+              marginLeft: 6,
+              paddingHorizontal: 6,
+              paddingVertical: 1,
+              minWidth: 18,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}>
+              <Text style={{ color: activeFilter === 'missed' ? '#F44336' : '#fff', fontWeight: 'bold', fontSize: 13 }}>{missedCount}</Text>
+            </View>
           </Pressable>
         </View>
       </View>
@@ -308,13 +439,15 @@ const CallsScreen = () => {
           <Text>Loading...</Text>
         </View>
       ) : (
-        <FlatList
-            data={filteredCallHistory}
-            renderItem={({ item }) => <CallHistoryItem call={item} />}
-            keyExtractor={item => item.id.toString()}
-            ListHeaderComponent={<Text style={styles.sectionTitle}>Recent</Text>}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
-        />
+        <Animated.View style={{ flex: 1, opacity: listOpacity }}>
+          <FlatList
+              data={filteredAndMissed}
+              renderItem={({ item }) => <CallHistoryItem call={item} />}
+              keyExtractor={item => item.id.toString()}
+              ListHeaderComponent={<Text style={styles.sectionTitle}>Recent</Text>}
+              ItemSeparatorComponent={() => <View style={styles.separator} />}
+          />
+        </Animated.View>
       )}
     </SafeAreaView>
   );

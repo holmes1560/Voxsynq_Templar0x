@@ -1,5 +1,5 @@
 import { AuthProvider, useAuth } from '@/context/AuthContext'; // Make sure this path is correct!
-import { CallSignalContext } from '@/context/CallSignalContext';
+import { CallSignalProvider } from '@/context/CallSignalContext';
 import { EndedCallContext } from '@/context/EndedCallContext';
 import { GroupProvider } from '@/context/GroupContext';
 import { SwitchToVideoContext } from '@/context/SwitchToVideoContext';
@@ -151,7 +151,7 @@ const InitialLayout = () => {
 
   return (
     <GroupProvider>
-      <CallSignalContext.Provider value={{ sendCallSignal }}>
+      <CallSignalProvider>
         <EndedCallContext.Provider value={{ endedCallId }}>
           <SwitchToVideoContext.Provider value={{ switchToVideo, setSwitchToVideo }}>
             <>
@@ -185,7 +185,7 @@ const InitialLayout = () => {
             </>
           </SwitchToVideoContext.Provider>
         </EndedCallContext.Provider>
-      </CallSignalContext.Provider>
+      </CallSignalProvider>
     </GroupProvider>
   );
 };

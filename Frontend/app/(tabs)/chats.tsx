@@ -485,7 +485,9 @@ const ChatsListScreen = () => {
             <View style={styles.chatFooter}>
               {item.latestMessage ? (
                 <Text style={styles.lastMessage} numberOfLines={1}>
-                  <Text style={{ fontWeight: 'bold', color: '#007AFF' }}>{item.latestMessage.senderUsername}: </Text>
+                  <Text style={{ fontWeight: 'bold', color: '#007AFF' }}>
+                    {item.latestMessage.senderId === authData.user.id ? 'You: ' : `${item.latestMessage.senderUsername}: `}
+                  </Text>
                   {item.latestMessage.content && item.latestMessage.content.trim() !== ''
                     ? item.latestMessage.content
                     : item.latestMessage.imageUrl

@@ -3,6 +3,7 @@ package com.skypeclone.backend.controller;
 import com.skypeclone.backend.dto.MessageDto;
 import com.skypeclone.backend.model.Message;
 import com.skypeclone.backend.service.MessageService;
+import com.skypeclone.backend.service.GroupService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +19,9 @@ public class ChatController {
 
     @Autowired
     private MessageService messageService;
+
+    @Autowired
+    private GroupService groupService;
 
     // We will use the messagingTemplate to send ALL messages manually.
     @Autowired
@@ -49,5 +53,26 @@ public class ChatController {
         logger.info("[BACKEND] Sending confirmation to SENDER at: {}", senderDestination);
         // Explicitly send the message back to the sender.
         messagingTemplate.convertAndSend(senderDestination, savedMessageDto);
+    }
+
+    /**
+     * Handle group chat messages.
+     * Sends the message to all group members.
+     */
+    @MessageMapping("/chat.groupMessage")
+    public void processGroupMessage(@Payload MessageDto messageDto) {
+        logger.info("[BACKEND] Received group message: sender={}, groupId={}", messageDto.getSenderUsername(), messageDto.getGroupId());
+
+        // 1. Save the message to the database
+        MessageDto savedMessageDto = messageService.saveGroupMessage(messageDto.getGroupId(), messageDto);
+
+        // 2. Get all group members and send the message to each one
+        if (savedMessageDto.getGroupId() != null) {
+            groupService.getGroupMembers(savedMessageDto.getGroupId()).forEach(member -> {
+                String memberDestination = "/topic/messages." + member.getUsername();
+                logger.info("[BACKEND] Sending group message to member: {} at: {}", member.getUsername(), memberDestination);
+                messagingTemplate.convertAndSend(memberDestination, savedMessageDto);
+            });
+        }
     }
 }

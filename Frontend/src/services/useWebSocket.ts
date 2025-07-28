@@ -1,60 +1,185 @@
 import { useAuth } from '@/context/AuthContext';
 import { Client } from '@stomp/stompjs';
 import * as SecureStore from 'expo-secure-store';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import SockJS from 'sockjs-client';
 import { API_CONFIG } from '../config/api';
 
 // Use a relative path. Expo's dev server will proxy this to your backend.
 const WEBSOCKET_URL = API_CONFIG.WEBSOCKET_URL;
 
-export const useWebSocket = (onMessageReceived: (message: any) => void) => {
-  const { authData } = useAuth();
-  const [isConnected, setIsConnected] = useState(false);
-  const stompClientRef = useRef<Client | null>(null);
+// Unified WebSocket Manager
+class WebSocketManager {
+  private static instance: WebSocketManager;
+  private client: Client | null = null;
+  private subscriptions: Map<string, (message: any) => void> = new Map();
+  private reconnectAttempts = 0;
+  private maxReconnectAttempts = 5;
+  private reconnectDelay = 5000;
+  private isConnecting = false;
 
-  useEffect(() => {
-    if (!authData?.user?.username) {
+  static getInstance(): WebSocketManager {
+    if (!WebSocketManager.instance) {
+      WebSocketManager.instance = new WebSocketManager();
+    }
+    return WebSocketManager.instance;
+  }
+
+  async connect(token?: string | null): Promise<void> {
+    if (this.isConnecting || this.client?.connected) return;
+
+    this.isConnecting = true;
+    
+    try {
+      const socketUrl = token ? `${WEBSOCKET_URL}?token=${token}` : WEBSOCKET_URL;
+      
+      this.client = new Client({
+        brokerURL: WEBSOCKET_URL,
+        webSocketFactory: () => new SockJS(socketUrl),
+        reconnectDelay: this.reconnectDelay,
+        heartbeatIncoming: 4000,
+        heartbeatOutgoing: 4000,
+        debug: (str) => { console.log('STOMP: ' + str); },
+      });
+
+      this.client.onConnect = () => {
+        console.log('[WebSocket] Connected successfully');
+        this.reconnectAttempts = 0;
+        this.isConnecting = false;
+        
+        // Resubscribe to all topics
+        this.subscriptions.forEach((callback, topic) => {
+          this.subscribe(topic, callback);
+        });
+      };
+
+      this.client.onStompError = (frame) => {
+        console.error('[WebSocket] STOMP Error:', frame.headers['message'], frame.body);
+        this.handleReconnect();
+      };
+
+      this.client.onWebSocketError = (error) => {
+        console.error('[WebSocket] WebSocket Error:', error);
+        this.handleReconnect();
+      };
+
+      this.client.onWebSocketClose = () => {
+        console.log('[WebSocket] Connection closed');
+        this.isConnecting = false;
+        this.handleReconnect();
+      };
+
+      await this.client.activate();
+    } catch (error) {
+      console.error('[WebSocket] Connection failed:', error);
+      this.isConnecting = false;
+      this.handleReconnect();
+    }
+  }
+
+  private handleReconnect(): void {
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      console.error('[WebSocket] Max reconnection attempts reached');
       return;
     }
 
-    const client = new Client({
-      brokerURL: WEBSOCKET_URL,
-      webSocketFactory: () => new SockJS(WEBSOCKET_URL),
-      // debug: (str) => { console.log('STOMP: ' + str); },
-      reconnectDelay: 5000,
-    });
+    this.reconnectAttempts++;
+    const delay = this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1);
+    
+    setTimeout(() => {
+      console.log(`[WebSocket] Attempting to reconnect (${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
+      this.connect();
+    }, delay);
+  }
 
-    client.onConnect = (frame) => {
-      setIsConnected(true);
+  subscribe(topic: string, callback: (message: any) => void): void {
+    if (!this.client?.connected) {
+      this.subscriptions.set(topic, callback);
+      return;
+    }
 
-      const myUsername = authData.user.username;
-      const subscriptionDestination = `/topic/messages.${myUsername}`;
-      // Log exactly which topic this client is listening to.
-      console.log(`[FRONTEND] User [${myUsername}] is SUBSCRIBING TO: ${subscriptionDestination}`);
-      
-      client.subscribe(subscriptionDestination, (message) => {
-        const receivedMessage = JSON.parse(message.body);
-        onMessageReceived(receivedMessage);
+    try {
+      this.client.subscribe(topic, (message) => {
+        try {
+          const receivedMessage = JSON.parse(message.body);
+          callback(receivedMessage);
+        } catch (error) {
+          console.error('[WebSocket] Failed to parse message:', error);
+        }
       });
+      this.subscriptions.set(topic, callback);
+    } catch (error) {
+      console.error('[WebSocket] Failed to subscribe to topic:', topic, error);
+    }
+  }
+
+  unsubscribe(topic: string): void {
+    this.subscriptions.delete(topic);
+    // Note: STOMP.js doesn't provide a direct unsubscribe method
+    // The subscription will be cleaned up when the client disconnects
+  }
+
+  sendMessage(destination: string, message: any): void {
+    if (!this.client?.connected) {
+      console.warn('[WebSocket] Cannot send message - not connected');
+      return;
+    }
+
+    try {
+      this.client.publish({
+        destination,
+        body: JSON.stringify(message),
+      });
+    } catch (error) {
+      console.error('[WebSocket] Failed to send message:', error);
+    }
+  }
+
+  disconnect(): void {
+    if (this.client?.active) {
+      this.client.deactivate();
+    }
+    this.subscriptions.clear();
+    this.reconnectAttempts = 0;
+    this.isConnecting = false;
+  }
+
+  isConnected(): boolean {
+    return this.client?.connected || false;
+  }
+}
+
+// Hook for private chat messages
+export const useWebSocket = (onMessageReceived: (message: any) => void) => {
+  const { authData } = useAuth();
+  const [isConnected, setIsConnected] = useState(false);
+  const manager = useRef(WebSocketManager.getInstance());
+
+  useEffect(() => {
+    if (!authData?.user?.username) return;
+
+    const connectAndSubscribe = async () => {
+      try {
+        const token = await SecureStore.getItemAsync('authToken');
+        await manager.current.connect(token);
+        
+        const topic = `/topic/messages.${authData.user?.username}`;
+        manager.current.subscribe(topic, onMessageReceived);
+        
+        setIsConnected(true);
+      } catch (error) {
+        console.error('[useWebSocket] Connection failed:', error);
+      }
     };
 
-    client.onStompError = (frame) => {
-      console.error('STOMP Error:', frame.headers['message'], frame.body);
-    };
-
-    client.activate();
-    stompClientRef.current = client;
+    connectAndSubscribe();
 
     return () => {
-      if (client?.active) {
-        client.deactivate();
-        setIsConnected(false);
-      }
+      manager.current.unsubscribe(`/topic/messages.${authData.user?.username}`);
     };
   }, [authData?.user?.username, onMessageReceived]);
 
-  const sendMessage = (messagePayload: { 
+  const sendMessage = useCallback((messagePayload: { 
     content: string; 
     recipientId: string; 
     recipientUsername: string; 
@@ -62,150 +187,105 @@ export const useWebSocket = (onMessageReceived: (message: any) => void) => {
     replyToMessageContent?: string;
     replyToMessageSender?: string;
   }) => {
-    if (stompClientRef.current?.connected && authData?.user) {
-      const fullMessage = {
-        senderId: authData.user.id,
-        senderUsername: authData.user.username,
-        ...messagePayload
-      };
+    if (!authData?.user) return;
 
-      stompClientRef.current.publish({
-        destination: '/app/chat.privateMessage',
-        body: JSON.stringify(fullMessage),
-      });
-    }
-  };
+    const fullMessage = {
+      senderId: authData.user.id,
+      senderUsername: authData.user.username,
+      ...messagePayload
+    };
+
+    manager.current.sendMessage('/app/chat.privateMessage', fullMessage);
+  }, [authData?.user]);
 
   return { isConnected, sendMessage };
 };
 
-// New: Hook for real-time group info updates
+// Hook for group chat messages
 export const useGroupWebSocket = (onGroupUpdate: (group: any) => void) => {
   const { authData } = useAuth();
+  const manager = useRef(WebSocketManager.getInstance());
+
   useEffect(() => {
     if (!authData?.user?.username) return;
-    const client = new Client({
-      brokerURL: WEBSOCKET_URL,
-      webSocketFactory: () => new SockJS(WEBSOCKET_URL),
-      reconnectDelay: 5000,
-    });
-    client.onConnect = () => {
-      const myUsername = authData.user.username;
-      const groupDestination = `/topic/group.${myUsername}`;
-      client.subscribe(groupDestination, (message) => {
-        const groupUpdate = JSON.parse(message.body);
-        onGroupUpdate(groupUpdate);
-      });
-    };
-    client.activate();
+
+    const topic = `/topic/group.${authData.user?.username}`;
+    manager.current.subscribe(topic, onGroupUpdate);
+
     return () => {
-      if (client?.active) client.deactivate();
+      manager.current.unsubscribe(topic);
     };
   }, [authData?.user?.username, onGroupUpdate]);
 };
 
-// New generic WebSocket hook for arbitrary topics and sending
-export const useCallWebSocket = (userId, onCallMessage) => {
+// Hook for call signaling
+export const useCallWebSocket = (userId: number, onCallMessage: (message: any) => void) => {
   const { authData } = useAuth();
   const [isConnected, setIsConnected] = useState(false);
-  const stompClientRef = useRef<Client | null>(null);
+  const manager = useRef(WebSocketManager.getInstance());
 
   useEffect(() => {
-    let client;
-    let socketUrl = WEBSOCKET_URL;
-    let token = null;
-    (async () => {
-      if (!userId || !authData?.user?.id) return;
-      token = await SecureStore.getItemAsync('authToken');
-      if (token) {
-        socketUrl = `${WEBSOCKET_URL}?token=${token}`;
-      }
-      client = new Client({
-        brokerURL: WEBSOCKET_URL,
-        webSocketFactory: () => new SockJS(socketUrl),
-        reconnectDelay: 5000,
-        debug: (str) => { console.log('STOMP: ' + str); },
-      });
-      client.onConnect = () => {
-        setIsConnected(true);
+    if (!userId || !authData?.user?.id) return;
+
+    const connectAndSubscribe = async () => {
+      try {
+        const token = await SecureStore.getItemAsync('authToken');
+        await manager.current.connect(token);
+        
         const topic = `/topic/call/${userId}`;
-        console.log('Subscribing to', topic);
-        client.subscribe(topic, (message) => {
-          const received = JSON.parse(message.body);
-          console.log('Received call signal:', received);
-          onCallMessage(received);
-        });
-      };
-      client.onStompError = (frame) => {
-        console.error('STOMP Error:', frame.headers['message'], frame.body);
-      };
-      client.activate();
-      stompClientRef.current = client;
-    })();
-    return () => {
-      if (client?.active) {
-        client.deactivate();
-        setIsConnected(false);
+        manager.current.subscribe(topic, onCallMessage);
+        
+        setIsConnected(true);
+      } catch (error) {
+        console.error('[useCallWebSocket] Connection failed:', error);
       }
+    };
+
+    connectAndSubscribe();
+
+    return () => {
+      manager.current.unsubscribe(`/topic/call/${userId}`);
     };
   }, [userId, authData?.user?.id, onCallMessage]);
 
-  const sendCallSignal = (signal) => {
-    if (stompClientRef.current?.connected && authData?.user) {
-      stompClientRef.current.publish({
-        destination: '/app/call.signal',
-        body: JSON.stringify(signal),
-      });
-    }
-  };
+  const sendCallSignal = useCallback((signal: any) => {
+    if (!authData?.user) return;
+    manager.current.sendMessage('/app/call.signal', signal);
+  }, [authData?.user]);
 
   return { isConnected, sendCallSignal };
 };
 
-// Hook for real-time group read status updates
+// Hook for group read status updates
 export const useGroupReadStatusWebSocket = (groupId: number, onReadStatusUpdate: (statuses: Record<number, number>) => void) => {
   const { authData } = useAuth();
+  const manager = useRef(WebSocketManager.getInstance());
+
   useEffect(() => {
     if (!authData?.user?.id || !groupId) return;
-    const client = new Client({
-      brokerURL: WEBSOCKET_URL,
-      webSocketFactory: () => new SockJS(WEBSOCKET_URL),
-      reconnectDelay: 5000,
-    });
-    client.onConnect = () => {
-      const topic = `/topic/read-status.group.${groupId}.user.${authData.user.id}`;
-      client.subscribe(topic, (message) => {
-        const statuses = JSON.parse(message.body);
-        onReadStatusUpdate(statuses);
-      });
-    };
-    client.activate();
+
+    const topic = `/topic/read-status.group.${groupId}.user.${authData.user.id}`;
+    manager.current.subscribe(topic, onReadStatusUpdate);
+
     return () => {
-      if (client?.active) client.deactivate();
+      manager.current.unsubscribe(topic);
     };
   }, [authData?.user?.id, groupId, onReadStatusUpdate]);
 };
 
-// Hook for real-time private chat read status updates
+// Hook for private chat read status updates
 export const usePrivateReadStatusWebSocket = (otherUserId: number, onReadStatusUpdate: (payload: { userId: number, otherUserId: number, lastReadTimestamp: number }) => void) => {
   const { authData } = useAuth();
+  const manager = useRef(WebSocketManager.getInstance());
+
   useEffect(() => {
     if (!authData?.user?.id || !otherUserId) return;
-    const client = new Client({
-      brokerURL: WEBSOCKET_URL,
-      webSocketFactory: () => new SockJS(WEBSOCKET_URL),
-      reconnectDelay: 5000,
-    });
-    client.onConnect = () => {
-      const topic = `/topic/read-status.private.user.${authData.user.id}.other.${otherUserId}`;
-      client.subscribe(topic, (message) => {
-        const payload = JSON.parse(message.body);
-        onReadStatusUpdate(payload);
-      });
-    };
-    client.activate();
+
+    const topic = `/topic/read-status.private.user.${authData.user.id}.other.${otherUserId}`;
+    manager.current.subscribe(topic, onReadStatusUpdate);
+
     return () => {
-      if (client?.active) client.deactivate();
+      manager.current.unsubscribe(topic);
     };
   }, [authData?.user?.id, otherUserId, onReadStatusUpdate]);
 };

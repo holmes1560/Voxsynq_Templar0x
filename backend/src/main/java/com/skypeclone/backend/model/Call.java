@@ -28,6 +28,8 @@ public class Call {
     private LocalDateTime startTime;
     private LocalDateTime endTime;
 
+    private LocalDateTime lastHeartbeat;
+
     @Enumerated(EnumType.STRING)
     private CallStatus status;
 
@@ -45,6 +47,8 @@ public class Call {
     public void setStartTime(LocalDateTime startTime) { this.startTime = startTime; }
     public LocalDateTime getEndTime() { return endTime; }
     public void setEndTime(LocalDateTime endTime) { this.endTime = endTime; }
+    public LocalDateTime getLastHeartbeat() { return lastHeartbeat; }
+    public void setLastHeartbeat(LocalDateTime lastHeartbeat) { this.lastHeartbeat = lastHeartbeat; }
     public CallStatus getStatus() { return status; }
     public void setStatus(CallStatus status) { this.status = status; }
     public CallType getType() { return type; }

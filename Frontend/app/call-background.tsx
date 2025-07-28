@@ -10,7 +10,7 @@ import { Audio } from 'expo-av';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 
 const CallBackgroundScreen = () => {
   const { name, avatar: paramAvatar, callId, toUserId, callStarted: navCallStarted, callStartTime: navCallStartTime } = useLocalSearchParams();
@@ -26,6 +26,8 @@ const CallBackgroundScreen = () => {
   const [elapsed, setElapsed] = useState(0);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const [avatar, setAvatar] = useState(paramAvatar || '');
+  const [ending, setEnding] = useState(false);
+  const endTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (!avatar && toUserId) {
@@ -122,6 +124,30 @@ const CallBackgroundScreen = () => {
     };
   }, [callId, sendCallSignal]);
 
+  // Listen for CALL_END or ENDED signal for this call
+  useEffect(() => {
+    const handleSignal = (msg: any) => {
+      if (
+        msg &&
+        (msg.type === 'CALL_END' || msg.type === 'ENDED') &&
+        Number(msg.callId) === Number(callId)
+      ) {
+        setEnding(false);
+        if (endTimeoutRef.current) clearTimeout(endTimeoutRef.current);
+        router.back();
+      }
+    };
+    if (sendCallSignal && sendCallSignal.subscribe) {
+      sendCallSignal.subscribe(handleSignal);
+    }
+    return () => {
+      if (sendCallSignal && sendCallSignal.unsubscribe) {
+        sendCallSignal.unsubscribe(handleSignal);
+      }
+      if (endTimeoutRef.current) clearTimeout(endTimeoutRef.current);
+    };
+  }, [callId, sendCallSignal, router]);
+
   // Timer logic
   useEffect(() => {
     if (callStarted && callStartTime) {
@@ -146,14 +172,21 @@ const CallBackgroundScreen = () => {
   // End call
   const handleEndCall = () => {
     if (sendCallSignal && callId && toUserId && authData?.user?.id) {
+      setEnding(true);
       sendCallSignal({
         type: 'CALL_END',
         fromUserId: authData.user.id,
         toUserId: Number(toUserId),
         callId: Number(callId),
       });
+      // Fallback: force close after 5 seconds
+      endTimeoutRef.current = setTimeout(() => {
+        setEnding(false);
+        router.back();
+      }, 5000);
+    } else {
+      router.back();
     }
-    router.back();
   };
 
   // Not implemented
@@ -212,10 +245,16 @@ const CallBackgroundScreen = () => {
         <Pressable style={styles.controlButton} onPress={handleToggleSpeaker}>
           <Ionicons name="volume-high" size={24} color={speakerOn ? "#2196F3" : "#888"} />
         </Pressable>
-        <Pressable style={[styles.controlButton, styles.hangupButton]} onPress={handleEndCall}>
+        <Pressable style={[styles.controlButton, styles.hangupButton]} onPress={handleEndCall} disabled={ending}>
           <Ionicons name="call" size={24} color="#fff" />
         </Pressable>
       </View>
+      {ending && (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.2)', justifyContent: 'center', alignItems: 'center', zIndex: 10 }}>
+          <ActivityIndicator size="large" color="#F44336" />
+          <Text style={{ color: '#F44336', marginTop: 12, fontWeight: 'bold' }}>Ending call…</Text>
+        </View>
+      )}
     </SafeAreaView>
   );
 };

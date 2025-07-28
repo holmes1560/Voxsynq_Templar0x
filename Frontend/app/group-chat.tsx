@@ -575,11 +575,16 @@ const GroupChatScreen = () => {
               {/* Reply preview */}
               {item.replyToMessageId && (
                 <View style={{ backgroundColor: '#f0f0f0', padding: 6, borderRadius: 6, marginBottom: 4, borderLeftWidth: 3, borderLeftColor: '#2196F3' }}>
-                  <Text style={{ fontSize: 12, color: '#2196F3', fontWeight: 'bold' }}>Replying to {item.replyToMessageSender}</Text>
+                  <Text style={{ fontSize: 12, color: '#2196F3', fontWeight: 'bold' }}>
+                    Replying to {item.replyToMessageSender === item.senderUsername ? 'you' : item.replyToMessageSender}
+                  </Text>
                   <Text numberOfLines={1} style={{ fontSize: 12, color: '#666' }}>{item.replyToMessageContent}</Text>
                 </View>
               )}
-              <Text style={styles.sender}>{item.senderUsername}</Text>
+              {/* Only show username for messages from other users */}
+              {item.senderId !== userId && (
+                <Text style={styles.sender}>{item.senderUsername}</Text>
+              )}
               {item.imageUrl && (
                 <Image source={{ uri: item.imageUrl }} style={styles.messageImage} />
               )}
