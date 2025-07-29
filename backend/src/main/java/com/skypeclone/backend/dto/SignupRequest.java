@@ -1,5 +1,6 @@
 package com.skypeclone.backend.dto;
 
+import java.time.LocalDate;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -22,4 +23,14 @@ public class SignupRequest {
 
     // Optional: for full name during signup
     private String fullName;
+
+    // New fields for enhanced signup experience
+    private String firstName;
+    private String lastName;
+    private LocalDate birthday;
+    private String country;
+    private String timezone;
+    private String bio;
+    private String gender;
+    private String profilePictureUrl;
 }

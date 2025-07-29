@@ -24,7 +24,7 @@ const NewGroupChatScreen = () => {
   // --- REPLACED LOGIC: Fetch users from our backend API ---
   useEffect(() => {
     const fetchUsers = async () => {
-      if (!authData) return;
+      if (!authData?.user) return; // Add null check
       try {
         setLoading(true);
         const users = await userService.getAllUsers();

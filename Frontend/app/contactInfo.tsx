@@ -7,7 +7,7 @@ import { useUserStatus } from '@/hooks/useUserStatus';
 import { callService, userService } from '@/services/api';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 interface ActionButtonProps {
@@ -21,6 +21,24 @@ const ActionButton: React.FC<ActionButtonProps> = ({ icon, label, onPress }) => 
     <Ionicons name={icon as any} size={24} color="#007AFF" />
     <Text style={styles.actionLabel}>{label}</Text>
   </Pressable>
+);
+
+// Info item component for displaying user details
+const InfoItem = ({ icon, label, value, placeholder = "Not set" }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value: string;
+  placeholder?: string;
+}) => (
+  <View style={styles.infoItem}>
+    <Ionicons name={icon} size={20} color="#666" style={styles.infoIcon} />
+    <View style={styles.infoContent}>
+      <Text style={styles.infoLabel}>{label}</Text>
+      <Text style={[styles.infoValue, !value && styles.infoPlaceholder]}>
+        {value || placeholder}
+      </Text>
+    </View>
+  </View>
 );
 
 const ContactInfoScreen = () => {
@@ -38,24 +56,73 @@ const ContactInfoScreen = () => {
   };
 
   const [profilePictureUrl, setProfilePictureUrl] = React.useState(paramProfilePictureUrl || '');
+  const [userData, setUserData] = useState({
+    firstName: '',
+    lastName: '',
+    birthday: '',
+    country: '',
+    timezone: '',
+    bio: '',
+    gender: '',
+    email: contactEmail || '',
+    createdAt: createdAt || '',
+  });
 
   // Use the new status hook
   const { statusData, status, loading: statusLoading } = useUserStatus(parseInt(contactId));
 
-  React.useEffect(() => {
-    if (!profilePictureUrl && contactId) {
-      // Fetch user data if profilePictureUrl not passed
+  // Helper function to format gender display
+  const formatGender = (gender: string) => {
+    if (!gender) return '';
+    const genderMap: { [key: string]: string } = {
+      'male': 'Male',
+      'female': 'Female',
+      'other': 'Other',
+      'prefer-not-to-say': 'Prefer not to say'
+    };
+    return genderMap[gender] || gender;
+  };
+
+  // Helper function to get display name
+  const getDisplayName = () => {
+    if (userData.firstName && userData.lastName) {
+      return `${userData.firstName} ${userData.lastName}`;
+    } else if (userData.firstName) {
+      return userData.firstName;
+    } else if (userData.lastName) {
+      return userData.lastName;
+    } else {
+      return contactName || 'User';
+    }
+  };
+
+  useEffect(() => {
+    if (contactId) {
+      // Fetch complete user data
       userService.getAllUsers().then((users: any[]) => {
         const user = users.find((u: any) => u.id?.toString() === contactId?.toString());
-        if (user && user.profilePictureUrl) setProfilePictureUrl(user.profilePictureUrl);
+        if (user) {
+          if (user.profilePictureUrl) setProfilePictureUrl(user.profilePictureUrl);
+          setUserData({
+            firstName: user.firstName || '',
+            lastName: user.lastName || '',
+            birthday: user.birthday ? new Date(user.birthday).toLocaleDateString() : '',
+            country: user.country || '',
+            timezone: user.timezone || '',
+            bio: user.bio || '',
+            gender: user.gender || '',
+            email: user.email || contactEmail || '',
+            createdAt: user.createdAt ? new Date(user.createdAt).toLocaleDateString() : createdAt || '',
+          });
+        }
       });
     }
-  }, [profilePictureUrl, contactId]);
+  }, [contactId, contactEmail, createdAt]);
 
   const navigateToChat = () => {
     router.push({
       pathname: `/chat/${contactId}` as any,
-      params: { contactName },
+      params: { contactName: getDisplayName() },
     });
   };
 
@@ -63,22 +130,22 @@ const ContactInfoScreen = () => {
     if (!authData?.user?.id) return;
     
     try {
-      const startedCall = await callService.startCall(authData.user.id, contactId, 'VOICE');
+      const startedCall = await callService.startCall(authData.user.id, parseInt(contactId), 'VOICE');
       sendCallSignal({
         type: 'CALL_OFFER',
         fromUserId: authData.user.id,
-        toUserId: contactId,
+        toUserId: parseInt(contactId),
         callId: startedCall.id,
         fromUserName: authData.user.username,
       });
       router.push({
         pathname: '/call-background',
         params: {
-          name: contactName,
+          name: getDisplayName(),
           avatar: '',
-          callId: startedCall.id,
+          callId: startedCall.id.toString(),
           toUserId: contactId,
-        },
+        } as any,
       });
     } catch (e) {
       alert('Failed to start call');
@@ -89,11 +156,11 @@ const ContactInfoScreen = () => {
     if (!authData?.user?.id) return;
     
     try {
-      const startedCall = await callService.startCall(authData.user.id, contactId, 'VIDEO');
+      const startedCall = await callService.startCall(authData.user.id, parseInt(contactId), 'VIDEO');
       sendCallSignal({
         type: 'CALL_OFFER',
         fromUserId: authData.user.id,
-        toUserId: contactId,
+        toUserId: parseInt(contactId),
         callId: startedCall.id,
         fromUserName: authData.user.username,
         callType: 'VIDEO',
@@ -101,11 +168,11 @@ const ContactInfoScreen = () => {
       router.push({
         pathname: '/video-call-background',
         params: {
-          name: contactName,
+          name: getDisplayName(),
           avatar: '',
-          callId: startedCall.id,
+          callId: startedCall.id.toString(),
           toUserId: contactId,
-        },
+        } as any,
       });
     } catch (e) {
       alert('Failed to start video call');
@@ -113,12 +180,13 @@ const ContactInfoScreen = () => {
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      {/* Profile Header */}
       <View style={styles.profileContainer}>
         <View style={styles.avatarWrapper}>
           <View style={styles.avatarContainer}>
             <View style={styles.avatar}>
-              <Avatar imageUrl={profilePictureUrl} name={contactName} size={120} />
+              <Avatar imageUrl={profilePictureUrl} name={getDisplayName()} size={120} />
             </View>
             <StatusIndicator 
               status={status} 
@@ -128,7 +196,7 @@ const ContactInfoScreen = () => {
           </View>
         </View>
 
-        <Text style={styles.name}>{contactName}</Text>
+        <Text style={styles.name}>{getDisplayName()}</Text>
         
         {statusData && (
           <UserStatusText
@@ -143,26 +211,84 @@ const ContactInfoScreen = () => {
         )}
       </View>
 
+      {/* Action Buttons */}
       <View style={styles.actionsContainer}>
         <ActionButton icon="chatbubble" label="Chat" onPress={navigateToChat} />
         <ActionButton icon="call" label="Voice Call" onPress={onVoiceCall} />
         <ActionButton icon="videocam" label="Video Call" onPress={onVideoCall} />
       </View>
 
-      <View style={styles.infoContainer}>
-        <View style={styles.infoRow}>
-          <Ionicons name="mail" size={20} color="#666" />
-          <Text style={styles.infoText}>{contactEmail}</Text>
+      {/* Account Information Section */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Account Information</Text>
+        <View style={styles.infoSection}>
+          <InfoItem 
+            icon="mail-outline" 
+            label="Email" 
+            value={userData.email} 
+          />
+          <InfoItem 
+            icon="calendar-outline" 
+            label="Member Since" 
+            value={userData.createdAt} 
+          />
         </View>
-        {createdAt && (
-          <View style={styles.infoRow}>
-            <Ionicons name="calendar" size={20} color="#666" />
-            <Text style={styles.infoText}>
-              Member since {new Date(createdAt).toLocaleDateString()}
-            </Text>
-          </View>
-        )}
       </View>
+
+      {/* Personal Information Section */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Personal Information</Text>
+        <View style={styles.infoSection}>
+          <InfoItem 
+            icon="person-outline" 
+            label="First Name" 
+            value={userData.firstName} 
+          />
+          <InfoItem 
+            icon="person-outline" 
+            label="Last Name" 
+            value={userData.lastName} 
+          />
+          <InfoItem 
+            icon="calendar-outline" 
+            label="Birthday" 
+            value={userData.birthday} 
+          />
+          <InfoItem 
+            icon="male-female-outline" 
+            label="Gender" 
+            value={formatGender(userData.gender)} 
+          />
+        </View>
+      </View>
+
+      {/* Location Section */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Location</Text>
+        <View style={styles.infoSection}>
+          <InfoItem 
+            icon="location-outline" 
+            label="Country" 
+            value={userData.country} 
+          />
+          <InfoItem 
+            icon="time-outline" 
+            label="Timezone" 
+            value={userData.timezone} 
+          />
+        </View>
+      </View>
+
+      {/* Bio Section */}
+      {userData.bio && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>About</Text>
+          <View style={styles.bioContainer}>
+            <Ionicons name="chatbubble-outline" size={20} color="#666" style={styles.bioIcon} />
+            <Text style={styles.bioText}>{userData.bio}</Text>
+          </View>
+        </View>
+      )}
     </ScrollView>
   );
 };
@@ -170,13 +296,14 @@ const ContactInfoScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: '#f8f9fa',
   },
   profileContainer: {
     alignItems: 'center',
     paddingVertical: 30,
+    backgroundColor: '#fff',
     borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: '#e0e0e0',
   },
   avatarWrapper: {
     marginBottom: 20,
@@ -192,6 +319,7 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: 'bold',
     marginBottom: 8,
+    color: '#333',
   },
   loadingStatus: {
     fontSize: 16,
@@ -202,6 +330,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 20,
     gap: 15,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
   },
   actionButton: {
     flexDirection: 'row',
@@ -217,19 +348,70 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: '#007AFF',
   },
-  infoContainer: {
-    paddingHorizontal: 20,
-    paddingVertical: 20,
-    gap: 15,
+  section: {
+    marginTop: 20,
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    marginHorizontal: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
   },
-  infoRow: {
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 15,
+  },
+  infoSection: {
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+  },
+  infoItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 15,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderColor: '#f0f0f0',
   },
-  infoText: {
+  infoIcon: {
+    marginRight: 15,
+  },
+  infoContent: {
+    flex: 1,
+  },
+  infoLabel: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 2,
+  },
+  infoValue: {
     fontSize: 16,
     color: '#333',
+  },
+  infoPlaceholder: {
+    color: '#bbb',
+  },
+  bioContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    paddingBottom: 20,
+  },
+  bioIcon: {
+    marginRight: 10,
+    marginTop: 2,
+  },
+  bioText: {
+    fontSize: 14,
+    color: '#555',
+    lineHeight: 20,
+    flex: 1,
   },
 });
 

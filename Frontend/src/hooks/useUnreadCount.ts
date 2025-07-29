@@ -33,6 +33,7 @@ export const useUnreadCount = () => {
       const privateUnreadCounts = await Promise.all(
         conversations.map(async (convo) => {
           try {
+            if (!authData?.user?.id) return 0;
             const otherUserId = convo.senderId === authData.user.id ? convo.recipientId : convo.senderId;
             return await chatService.getPrivateUnreadCount(otherUserId);
           } catch {

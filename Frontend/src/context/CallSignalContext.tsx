@@ -138,10 +138,10 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [isConnected, sendSignal]);
 
   const endCall = useCallback(() => {
-    if (callState.isInCall && callState.callId && callState.remoteUserId) {
+    if (callState.isInCall && callState.callId && callState.remoteUserId && authData?.user?.id) {
       sendCallSignal({
         type: 'CALL_END',
-        fromUserId: authData?.user?.id || 0,
+        fromUserId: authData.user.id,
         toUserId: callState.remoteUserId,
         callId: callState.callId,
       });
@@ -216,12 +216,14 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     let heartbeatInterval: NodeJS.Timeout | null = null;
     if (callState.isInCall && callState.callId && callState.remoteUserId && authData?.user?.id) {
       heartbeatInterval = setInterval(() => {
-        sendCallSignal({
-          type: 'CALL_HEARTBEAT',
-          fromUserId: authData.user.id,
-          toUserId: callState.remoteUserId,
-          callId: callState.callId,
-        });
+        if (authData?.user?.id) { // Double check in case authData becomes null
+          sendCallSignal({
+            type: 'CALL_HEARTBEAT',
+            fromUserId: authData.user.id,
+            toUserId: callState.remoteUserId,
+            callId: callState.callId,
+          });
+        }
       }, 30000); // 30 seconds
     }
     return () => {

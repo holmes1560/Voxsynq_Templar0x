@@ -179,16 +179,9 @@ export const useWebSocket = (onMessageReceived: (message: any) => void) => {
     };
   }, [authData?.user?.username, onMessageReceived]);
 
-  const sendMessage = useCallback((messagePayload: { 
-    content: string; 
-    recipientId: string; 
-    recipientUsername: string; 
-    replyToMessageId?: number;
-    replyToMessageContent?: string;
-    replyToMessageSender?: string;
-  }) => {
+  const sendMessage = useCallback((messagePayload: any) => {
     if (!authData?.user) return;
-
+    
     const fullMessage = {
       senderId: authData.user.id,
       senderUsername: authData.user.username,

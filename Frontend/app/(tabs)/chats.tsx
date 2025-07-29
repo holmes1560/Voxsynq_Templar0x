@@ -4,14 +4,13 @@ import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useGroups, useSetGroups, useUpdateGroup } from '@/context/GroupContext';
 import { useUserStatus } from '@/hooks/useUserStatus';
-import { chatService, groupService, messageService, userService } from '@/services/api';
+import { chatService, groupService, messageService } from '@/services/api';
 import { useGroupWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     Animated,
     FlatList,
     Image,
@@ -65,6 +64,9 @@ const GroupAvatar = ({ imageUrl }) => {
 
 // Add ChatItem component for private chats
 const ChatItem = ({ item, authData, selectedChats, selectionMode, handleChatSelect, handleLongPress, updatePrivateUnreadCount, chatService, router, searchText }) => {
+  // Check if authData and user exist
+  if (!authData?.user) return null;
+  
   // Determine the "other user" from the conversation data
   const otherUser = item.senderId === authData.user.id
     ? { id: item.recipientId, name: item.recipientUsername }
@@ -178,58 +180,22 @@ const ChatsListScreen = () => {
 
   // --- DATA FETCHING LOGIC: Transplanted from our working version ---
   useEffect(() => {
-    const fetchConversations = async () => {
-      if (!authData) return;
+    const loadConversations = async () => {
+      if (!authData?.user?.id) return;
+      
       try {
         setLoading(true);
-        const convos = await messageService.getConversations();
-        console.log('Fetched conversations:', convos);
-        const groupsFromApi = await groupService.getGroups();
-        // Fetch latest message for each group
-        const groupsWithLatest = await Promise.all(groupsFromApi.map(async group => {
-          try {
-            const messages = await messageService.getGroupMessages(group.id);
-            const latest = messages && messages.length > 0
-              ? messages.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))[0]
-              : null;
-            // Fetch unread count
-            let unreadCount = 0;
-            try {
-              unreadCount = await chatService.getGroupUnreadCount(group.id);
-            } catch {}
-            return { ...group, latestMessage: latest, unreadCount };
-          } catch {
-            return { ...group, latestMessage: null, unreadCount: 0 };
-          }
-        }));
-        // Fetch unread counts for private chats
-        const convosWithUnread = await Promise.all(convos.map(async convo => {
-          let unreadCount = 0;
-          try {
-            const otherUserId = convo.senderId === authData.user.id ? convo.recipientId : convo.senderId;
-            unreadCount = await chatService.getPrivateUnreadCount(otherUserId);
-          } catch {}
-          return { ...convo, unreadCount };
-        }));
-        setConversations(convosWithUnread);
-        setGroups(groupsWithLatest);
-
-        // Fetch online chat contacts
-        try {
-          const onlineChatContacts = await userService.getOnlineChatContacts();
-          setOnlineUsers(onlineChatContacts);
-        } catch (error) {
-          console.error('Failed to fetch online chat contacts:', error);
-          setOnlineUsers([]);
-        }
+        const data = await messageService.getConversations();
+        setConversations(data);
       } catch (error) {
-        Alert.alert("Error", "Could not load your conversations.");
+        console.error('Error loading conversations:', error);
       } finally {
         setLoading(false);
       }
     };
-    fetchConversations();
-  }, [authData]); // Refreshes if the user logs in/out
+
+    loadConversations();
+  }, [authData?.user?.id]);
 
   // Helper to update unread count for a group
   const updateGroupUnreadCount = async (groupId) => {
@@ -240,6 +206,7 @@ const ChatsListScreen = () => {
   };
   // Helper to update unread count for a private chat
   const updatePrivateUnreadCount = async (otherUserId) => {
+    if (!authData?.user) return; // Add null check
     try {
       const unreadCount = await chatService.getPrivateUnreadCount(otherUserId);
       setConversations(prevConvos => prevConvos.map(c => {
@@ -249,59 +216,46 @@ const ChatsListScreen = () => {
     } catch {}
   };
 
-  // Add WebSocket for real-time updates
-  const onMessageReceived = React.useCallback((newMessage) => {
-    // Handle message deletion notifications
-    if (newMessage.type === 'messageDeleted') {
-      // Immediately refresh conversations to remove deleted messages
-      const fetchConversations = async () => {
-        if (!authData) return;
-        try {
-          const convos = await messageService.getConversations();
-          setConversations(convos);
-        } catch (error) {
-          // Optionally handle error
-        }
-      };
-      fetchConversations();
-      return;
-    }
-
-    // Always fetch the latest conversations for consistency
-    const fetchConversations = async () => {
-      if (!authData) return;
-      try {
-        const convos = await messageService.getConversations();
-        setConversations(convos);
-      } catch (error) {
-        // Optionally handle error
-      }
-    };
-    fetchConversations();
-
-    // NEW: Update group latestMessage in real time
-    if (newMessage.groupId) {
-      // Only update unread count if the current user is NOT the sender
-      if (newMessage.senderId !== authData.user.id) {
-        updateGroupUnreadCount(newMessage.groupId);
-      }
-      setGroups(prevGroups =>
-        prevGroups.map(group =>
-          group.id === newMessage.groupId
-            ? { ...group, latestMessage: newMessage }
-            : group
-        )
+  // Handle new messages from WebSocket
+  const onMessageReceived = useCallback((newMessage: any) => {
+    if (!authData?.user?.id) return;
+    
+    setConversations(prevConversations => {
+      const existingConversationIndex = prevConversations.findIndex(
+        convo => 
+          (convo.senderId === newMessage.senderId && convo.recipientId === newMessage.recipientId) ||
+          (convo.senderId === newMessage.recipientId && convo.recipientId === newMessage.senderId)
       );
-    }
-    // NEW: Update private chat unread count in real time
-    if (newMessage.senderId && newMessage.recipientId && !newMessage.groupId) {
-      const otherUserId = newMessage.senderId === authData.user.id ? newMessage.recipientId : newMessage.senderId;
-      // Only update unread count if the current user is NOT the sender
-      if (newMessage.senderId !== authData.user.id) {
-        updatePrivateUnreadCount(otherUserId);
+
+      if (existingConversationIndex !== -1) {
+        // Update existing conversation
+        const updatedConversations = [...prevConversations];
+        updatedConversations[existingConversationIndex] = {
+          ...updatedConversations[existingConversationIndex],
+          latestMessage: newMessage,
+          lastMessageTime: newMessage.timestamp,
+        };
+        return updatedConversations;
+      } else {
+        // Add new conversation
+        const otherUserId = newMessage.senderId === authData.user.id ? newMessage.recipientId : newMessage.senderId;
+        const otherUsername = newMessage.senderId === authData.user.id ? newMessage.recipientUsername : newMessage.senderUsername;
+        
+        const newConversation = {
+          id: Date.now(), // Temporary ID
+          senderId: newMessage.senderId,
+          recipientId: newMessage.recipientId,
+          senderUsername: newMessage.senderUsername,
+          recipientUsername: newMessage.recipientUsername,
+          latestMessage: newMessage,
+          lastMessageTime: newMessage.timestamp,
+          unreadCount: newMessage.senderId !== authData.user.id ? 1 : 0,
+        };
+        
+        return [newConversation, ...prevConversations];
       }
-    }
-  }, [authData]);
+    });
+  }, [authData?.user?.id]);
   useWebSocket(onMessageReceived);
 
   // Listen for real-time group info updates
@@ -403,13 +357,14 @@ const ChatsListScreen = () => {
 
   const filteredConversations = useMemo(() => {
     if (!searchText.trim()) return sortedConversations;
+    if (!authData?.user) return sortedConversations; // Add null check
     const lowerSearch = searchText.toLowerCase();
     return sortedConversations.filter(convo => {
         const otherUser = convo.senderId === authData.user.id ? convo.recipientUsername : convo.senderUsername;
         return otherUser.toLowerCase().includes(lowerSearch) ||
                (convo.content && convo.content.toLowerCase().includes(lowerSearch));
     });
-  }, [searchText, sortedConversations, authData]);
+  }, [searchText, sortedConversations, authData?.user?.id]); // Update dependency
 
   const filteredGroupChats = useMemo(() => {
     if (!searchText.trim()) return groups;
@@ -618,6 +573,16 @@ const ChatsListScreen = () => {
     );
   }
 
+  // Add null check for authData
+  if (!authData?.user) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <Text>Please log in to view chats.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
 
   return (

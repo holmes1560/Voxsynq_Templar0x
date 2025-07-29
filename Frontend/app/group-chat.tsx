@@ -308,7 +308,7 @@ const GroupChatScreen = () => {
 
   // Send text message
   const handleSend = async () => {
-    if (!input.trim()) return;
+    if (!input.trim() || !authData?.user) return; // Add null check
     try {
       await messageService.sendGroupMessage(Number(groupId), {
         senderId: authData.user.id,

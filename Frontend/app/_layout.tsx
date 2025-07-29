@@ -61,7 +61,7 @@ const InitialLayout = () => {
   const { sendCallSignal } = useCallWebSocket(userId, onCallMessage);
 
   const handleAcceptCall = () => {
-    if (!incomingCall) return;
+    if (!incomingCall || !authData?.user) return;
     const callStartTime = Date.now();
     sendCallSignal({
       type: 'CALL_ANSWER',
@@ -86,7 +86,7 @@ const InitialLayout = () => {
     });
   };
   const handleRejectCall = () => {
-    if (!incomingCall) return;
+    if (!incomingCall || !authData?.user) return;
     // Send CALL_END to the caller so their call screen closes
     sendCallSignal({
       type: 'CALL_END',

@@ -7,18 +7,19 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import com.skypeclone.backend.security.services.UserDetailsImpl;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.skypeclone.backend.dto.ChangePasswordRequest;
 import com.skypeclone.backend.dto.UpdateUserRequest;
 import com.skypeclone.backend.dto.UserDto;
+import com.skypeclone.backend.security.services.UserDetailsImpl;
 import com.skypeclone.backend.service.UserService;
 
 @CrossOrigin(origins = "*", maxAge = 3600)
@@ -82,5 +83,11 @@ public class UserController {
         String username = authentication.getName();
         userService.deleteCurrentUser(username);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/check-username")
+    public ResponseEntity<Boolean> checkUsernameAvailability(@RequestParam String username) {
+        boolean isAvailable = userService.isUsernameAvailable(username);
+        return ResponseEntity.ok(isAvailable);
     }
 }

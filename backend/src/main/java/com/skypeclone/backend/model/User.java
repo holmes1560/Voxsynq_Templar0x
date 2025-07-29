@@ -1,6 +1,7 @@
 package com.skypeclone.backend.model;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -57,6 +58,28 @@ public class User {
 
     @Size(max = 100)
     private String fullName;
+
+    // New fields for enhanced signup experience
+    @Size(max = 50)
+    private String firstName;
+
+    @Size(max = 50)
+    private String lastName;
+
+    @Column(name = "birthday")
+    private LocalDate birthday;
+
+    @Size(max = 100)
+    private String country;
+
+    @Size(max = 100)
+    private String timezone;
+
+    @Size(max = 150)
+    private String bio;
+
+    @Size(max = 20)
+    private String gender;
 
     private String profilePictureUrl; // URL to the profile picture
 

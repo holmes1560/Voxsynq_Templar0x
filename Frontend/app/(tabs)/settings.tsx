@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Alert, Image, Linking, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import CustomModal from '../../src/components/CustomModal';
 
 // A reusable component for each settings item
@@ -32,38 +32,57 @@ const SettingsScreen = () => {
   const [photoPickerVisible, setPhotoPickerVisible] = useState(false);
   const [photoLoading, setPhotoLoading] = useState(false);
 
-  // User profile state
+  // User profile state - simplified for settings
   const [profile, setProfile] = useState({
     username: '',
     email: '',
     profilePictureUrl: '',
+    firstName: '',
+    lastName: '',
   });
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState(false);
 
-  useEffect(() => {
-    let mounted = true;
+  const refreshProfile = async () => {
     setProfileLoading(true);
     setProfileError(false);
-    userService.getMe()
-      .then((data) => {
-        if (mounted) {
-          setProfile({
-            username: data.username || '',
-            email: data.email || '',
-            profilePictureUrl: data.profilePictureUrl || '',
-          });
-          setProfileLoading(false);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setProfileError(true);
-          setProfileLoading(false);
-        }
+    try {
+      const data = await userService.getMe();
+      console.log('Profile data refreshed:', data);
+      console.log('Profile picture URL:', data.profilePictureUrl);
+      setProfile({
+        username: data.username || '',
+        email: data.email || '',
+        profilePictureUrl: data.profilePictureUrl || '',
+        firstName: data.firstName || '',
+        lastName: data.lastName || '',
       });
+    } catch (error) {
+      console.error('Error refreshing profile:', error);
+      setProfileError(true);
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    refreshProfile();
     return () => { mounted = false; };
   }, []);
+
+  // Helper function to get display name
+  const getDisplayName = () => {
+    if (profile.firstName && profile.lastName) {
+      return `${profile.firstName} ${profile.lastName}`;
+    } else if (profile.firstName) {
+      return profile.firstName;
+    } else if (profile.lastName) {
+      return profile.lastName;
+    } else {
+      return profile.username || 'User';
+    }
+  };
 
   // Handlers
   const handleLogout = () => {
@@ -149,6 +168,10 @@ const SettingsScreen = () => {
     router.push('/edit-profile');
   };
 
+  const handleViewFullProfile = () => {
+    router.push('/account-profile');
+  };
+
   const handleChangePassword = () => {
     router.push('/change-password');
   };
@@ -212,7 +235,16 @@ const SettingsScreen = () => {
         <Text style={styles.headerTitle}>Settings</Text>
       </View>
 
-      <ScrollView>
+      <ScrollView
+        refreshControl={
+          <RefreshControl
+            refreshing={profileLoading}
+            onRefresh={refreshProfile}
+            colors={['#2196F3']}
+            tintColor="#2196F3"
+          />
+        }
+      >
         {/* Profile Section */}
         <View style={styles.profileSection}>
           <TouchableOpacity style={styles.profilePhotoContainer} onPress={handleChangePhoto}>
@@ -227,15 +259,21 @@ const SettingsScreen = () => {
             )}
             <Text style={styles.changePhotoText}>Tap to change photo</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={handleEditProfile}>
-            <Text style={styles.profileName}>{profileLoading ? 'Loading...' : (profile.username || 'John Doe')}</Text>
-            <Text style={styles.profileInfo}>{profileLoading ? '' : (profile.email || 'john@example.com')}</Text>
+          <TouchableOpacity onPress={handleViewFullProfile}>
+            <Text style={styles.profileName}>
+              {profileLoading ? 'Loading...' : getDisplayName()}
+            </Text>
+            <Text style={styles.profileInfo}>
+              {profileLoading ? '' : (profile.email || 'No email set')}
+            </Text>
+            <Text style={styles.viewFullProfileText}>View Full Profile →</Text>
           </TouchableOpacity>
         </View>
 
         {/* Profile Actions */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Profile</Text>
+          <SettingsItem icon="person-outline" label="View Full Profile" onPress={handleViewFullProfile} />
           <SettingsItem icon="create-outline" label="Edit Profile" onPress={handleEditProfile} />
           <SettingsItem icon="lock-closed-outline" label="Change Password" onPress={handleChangePassword} />
         </View>
@@ -409,6 +447,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     textAlign: 'center',
+  },
+  viewFullProfileText: {
+    fontSize: 14,
+    color: '#2196F3',
+    textAlign: 'center',
+    marginTop: 5,
+    fontWeight: '500',
   },
   section: {
     marginTop: 20,

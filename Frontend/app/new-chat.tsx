@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet, TextInput, FlatList, Image, ActivityIndicator, Alert, SafeAreaView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter, Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 // NEW: Import our working API service
-import { userService } from '@/services/api';
 import { useAuth } from '@/context/AuthContext';
+import { userService } from '@/services/api';
 
 const NewChatScreen = () => {
   const router = useRouter();
@@ -18,6 +18,7 @@ const NewChatScreen = () => {
   // --- REPLACED LOGIC: Fetch users from our backend ---
   useEffect(() => {
     const fetchUsers = async () => {
+      if (!authData?.user) return; // Add null check
       try {
         setLoading(true);
         const allUsers = await userService.getAllUsers();

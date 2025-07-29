@@ -30,7 +30,7 @@ const ContactItem = ({ item, router }: { item: any; router: any }) => {
   const { authData } = useAuth();
   const { sendCallSignal } = useCallSignal();
 
-  const onVoiceCall = async () => {
+  const onVoiceCall = async (contact: any) => {
     if (!authData?.user?.id) return;
     
     try {
@@ -46,7 +46,7 @@ const ContactItem = ({ item, router }: { item: any; router: any }) => {
         pathname: '/call-background',
         params: {
           name: contact.username,
-          avatar: contact.profilePictureUrl || '',
+          avatar: '',
           callId: startedCall.id,
           toUserId: contact.id,
         },
@@ -55,7 +55,8 @@ const ContactItem = ({ item, router }: { item: any; router: any }) => {
       alert('Failed to start call');
     }
   };
-  const onVideoCall = async () => {
+
+  const onVideoCall = async (contact: any) => {
     if (!authData?.user?.id) return;
     
     try {
@@ -72,7 +73,7 @@ const ContactItem = ({ item, router }: { item: any; router: any }) => {
         pathname: '/video-call-background',
         params: {
           name: contact.username,
-          avatar: contact.profilePictureUrl || '',
+          avatar: '',
           callId: startedCall.id,
           toUserId: contact.id,
         },
@@ -97,10 +98,10 @@ const ContactItem = ({ item, router }: { item: any; router: any }) => {
       </Pressable>
 
       <View style={styles.callIconsContainer}>
-        <Pressable onPress={onVoiceCall} hitSlop={15}>
+        <Pressable onPress={() => onVoiceCall(contact)} hitSlop={15}>
             <Ionicons name="call" size={24} color="#007AFF" />
         </Pressable>
-        <Pressable onPress={onVideoCall} hitSlop={15}>
+        <Pressable onPress={() => onVideoCall(contact)} hitSlop={15}>
             <Ionicons name="videocam" size={24} color="#007AFF" />
         </Pressable>
       </View>
@@ -120,11 +121,11 @@ const ContactsScreen = () => {
 
   useEffect(() => {
     const fetchUsers = async () => {
-      if (!authData) return;
+      if (!authData?.user) return; // Add null check
       try {
         setLoading(true);
         const users = await userService.getAllUsers();
-        setAllUsers(users.filter(user => user.id !== authData.user.id));
+        setAllUsers(users.filter(user => user.id !== authData.user!.id)); // Use non-null assertion since we checked above
       } catch (error) { console.error("Failed to fetch contacts", error); }
       finally { setLoading(false); }
     };

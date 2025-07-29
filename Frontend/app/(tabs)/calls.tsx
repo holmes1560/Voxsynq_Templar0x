@@ -85,25 +85,53 @@ const CallsScreen = () => {
   };
 
   useEffect(() => {
-    if (!authData || !authData.user) return;
-    const fetchCallHistory = async () => {
-      setLoading(true);
+    const loadCallHistory = async () => {
+      if (!authData?.user?.id) return;
+      
       try {
+        setLoading(true);
         const data = await callService.getCallHistory(authData.user.id);
         setCallHistory(data);
       } catch (error) {
-        setCallHistory([]);
+        console.error('Error loading call history:', error);
       } finally {
         setLoading(false);
       }
     };
-    fetchCallHistory();
-  }, [authData, authData.user, endedCallContext.endedCallId]);
 
-  const getCallIconColor = (call: any) => {
-    if (!authData || !authData.user) return '#888';
-    if (call.status === 'MISSED') return '#F44336';
+    loadCallHistory();
+  }, [authData?.user?.id]);
+
+  const getCallColor = (call: any) => {
+    if (!authData?.user?.id) return '#666';
     return call.caller.id === authData.user.id ? '#007AFF' : '#4CAF50';
+  };
+
+  const handleCall = async (callee: any, type: 'VOICE' | 'VIDEO') => {
+    if (!authData?.user?.id) return;
+    
+    try {
+      const startedCall = await callService.startCall(authData.user.id, callee.id, type);
+      sendCallSignal({
+        type: 'CALL_OFFER',
+        fromUserId: authData.user.id,
+        toUserId: callee.id,
+        callId: startedCall.id,
+        fromUserName: authData.user.username,
+        callType: type,
+      });
+      router.push({
+        pathname: type === 'VIDEO' ? '/video-call-background' : '/call-background',
+        params: {
+          name: callee.username,
+          avatar: '',
+          callId: startedCall.id,
+          toUserId: callee.id,
+        },
+      });
+    } catch (e) {
+      alert('Failed to start call');
+    }
   };
 
   // Group consecutive calls (same user, type, direction, within 15 minutes)

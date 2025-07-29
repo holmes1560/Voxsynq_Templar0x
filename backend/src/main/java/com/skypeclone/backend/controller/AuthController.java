@@ -68,7 +68,7 @@ public class AuthController {
 
         // Get user details from authentication principal
         UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
-        List<String> roles = userDetails.getAuthorities().stream()
+        List<String> userRoles = userDetails.getAuthorities().stream()
                 .map(item -> item.getAuthority())
                 .collect(Collectors.toList());
 
@@ -80,7 +80,7 @@ public class AuthController {
                 userDetails.getId(),
                 userDetails.getUsername(),
                 userDetails.getEmail(),
-                roles));
+                userRoles));
     }
 
     @PostMapping("/signup") // Handles POST requests to /api/auth/signup
@@ -104,29 +104,85 @@ public class AuthController {
                 signUpRequest.getEmail(),
                 encoder.encode(signUpRequest.getPassword())); // Hash the password!
 
+        // Set optional fields if provided
         if (signUpRequest.getFullName() != null && !signUpRequest.getFullName().isEmpty()) {
             user.setFullName(signUpRequest.getFullName());
         }
+        
+        if (signUpRequest.getFirstName() != null && !signUpRequest.getFirstName().isEmpty()) {
+            user.setFirstName(signUpRequest.getFirstName());
+        }
+        
+        if (signUpRequest.getLastName() != null && !signUpRequest.getLastName().isEmpty()) {
+            user.setLastName(signUpRequest.getLastName());
+        }
+        
+        if (signUpRequest.getBirthday() != null) {
+            user.setBirthday(signUpRequest.getBirthday());
+        }
+        
+        if (signUpRequest.getCountry() != null && !signUpRequest.getCountry().isEmpty()) {
+            user.setCountry(signUpRequest.getCountry());
+        }
+        
+        if (signUpRequest.getTimezone() != null && !signUpRequest.getTimezone().isEmpty()) {
+            user.setTimezone(signUpRequest.getTimezone());
+        }
+        
+        if (signUpRequest.getBio() != null && !signUpRequest.getBio().isEmpty()) {
+            user.setBio(signUpRequest.getBio());
+        }
+        
+        if (signUpRequest.getGender() != null && !signUpRequest.getGender().isEmpty()) {
+            user.setGender(signUpRequest.getGender());
+        }
+        
+        if (signUpRequest.getProfilePictureUrl() != null && !signUpRequest.getProfilePictureUrl().isEmpty()) {
+            user.setProfilePictureUrl(signUpRequest.getProfilePictureUrl());
+        }
 
-        Set<Role> roles = new HashSet<>();
+        Set<Role> userRolesSet = new HashSet<>();
         // Assign default role (ROLE_USER)
         Role userRole = roleRepository.findByName(ERole.ROLE_USER)
                 .orElseThrow(() -> new RuntimeException("Error: Role USER is not found."));
-        roles.add(userRole);
+        userRolesSet.add(userRole);
 
         // For testing, if username is 'admin', give ROLE_ADMIN too
         // In a real app, admin creation would be a separate, secured process.
         if ("admin".equalsIgnoreCase(signUpRequest.getUsername())) {
             Role adminRole = roleRepository.findByName(ERole.ROLE_ADMIN)
                     .orElseThrow(() -> new RuntimeException("Error: Role ADMIN is not found."));
-            roles.add(adminRole);
+            userRolesSet.add(adminRole);
         }
 
 
-        user.setRoles(roles);
+        user.setRoles(userRolesSet);
         userRepository.save(user); // Save user to database
 
-        return ResponseEntity.ok(new MessageResponse("User registered successfully!"));
+        // Automatically authenticate the user after successful registration
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(signUpRequest.getUsername(), signUpRequest.getPassword()));
+
+        // Set authentication in security context
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        // Generate JWT token
+        String jwt = jwtUtils.generateJwtToken(authentication);
+
+        // Get user details from authentication principal
+        UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
+        List<String> userRoles = userDetails.getAuthorities().stream()
+                .map(item -> item.getAuthority())
+                .collect(Collectors.toList());
+
+        // Mark user as online
+        userStatusService.markUserOnline(userDetails.getId());
+
+        // Return JWT and user info in response (same as signin)
+        return ResponseEntity.ok(new JwtResponse(jwt,
+                userDetails.getId(),
+                userDetails.getUsername(),
+                userDetails.getEmail(),
+                userRoles));
     }
 
     @PostMapping("/signout") // Handles POST requests to /api/auth/signout

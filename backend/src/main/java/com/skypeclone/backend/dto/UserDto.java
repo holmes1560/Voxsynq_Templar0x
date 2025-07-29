@@ -1,6 +1,7 @@
 package com.skypeclone.backend.dto;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 import com.skypeclone.backend.model.User;
 
@@ -16,6 +17,15 @@ public class UserDto {
     private Instant createdAt;
     private Boolean isAdmin;
     
+    // New profile fields
+    private String firstName;
+    private String lastName;
+    private LocalDate birthday;
+    private String country;
+    private String timezone;
+    private String bio;
+    private String gender;
+    
     // Status fields
     private Boolean isOnline;
     private String statusText;
@@ -28,6 +38,16 @@ public class UserDto {
         this.username = user.getUsername();
         this.email = user.getEmail();
         this.fullName = user.getFullName();
+        
+        // New profile fields
+        this.firstName = user.getFirstName();
+        this.lastName = user.getLastName();
+        this.birthday = user.getBirthday();
+        this.country = user.getCountry();
+        this.timezone = user.getTimezone();
+        this.bio = user.getBio();
+        this.gender = user.getGender();
+        
         String pic = user.getProfilePictureUrl();
         if (pic != null && !pic.isEmpty() && !pic.startsWith("http://") && !pic.startsWith("https://")) {
             pic = baseUrl + "/uploads/" + pic;

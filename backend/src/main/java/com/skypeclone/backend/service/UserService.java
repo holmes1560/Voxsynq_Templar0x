@@ -47,14 +47,35 @@ public class UserService {
         return convertToDto(user);
     }
 
+    public boolean isUsernameAvailable(String username) {
+        return !userRepository.existsByUsername(username);
+    }
+
     public UserDto updateCurrentUser(String username, UpdateUserRequest req) {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
-        if (req.getUsername() != null && !req.getUsername().isEmpty()) {
-            user.setUsername(req.getUsername());
+        
+        // Update basic fields
+        if (req.getFirstName() != null && !req.getFirstName().isEmpty()) {
+            user.setFirstName(req.getFirstName());
         }
-        if (req.getEmail() != null && !req.getEmail().isEmpty()) {
-            user.setEmail(req.getEmail());
+        if (req.getLastName() != null && !req.getLastName().isEmpty()) {
+            user.setLastName(req.getLastName());
+        }
+        if (req.getBirthday() != null) {
+            user.setBirthday(req.getBirthday());
+        }
+        if (req.getCountry() != null && !req.getCountry().isEmpty()) {
+            user.setCountry(req.getCountry());
+        }
+        if (req.getTimezone() != null && !req.getTimezone().isEmpty()) {
+            user.setTimezone(req.getTimezone());
+        }
+        if (req.getBio() != null && !req.getBio().isEmpty()) {
+            user.setBio(req.getBio());
+        }
+        if (req.getGender() != null && !req.getGender().isEmpty()) {
+            user.setGender(req.getGender());
         }
         if (req.getProfilePictureUrl() != null) {
             // Store only the file name if a full URL is provided
@@ -70,6 +91,7 @@ public class UserService {
         if (req.getFullName() != null) {
             user.setFullName(req.getFullName());
         }
+        
         userRepository.save(user);
         return convertToDto(user);
     }

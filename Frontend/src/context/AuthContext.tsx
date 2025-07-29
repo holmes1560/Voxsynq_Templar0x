@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import * as SecureStore from 'expo-secure-store';
 import { authService } from '@/services/api'; // Using path alias from tsconfig.json
+import * as SecureStore from 'expo-secure-store';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 
 // Define the shape of our authentication data
 interface AuthData {
@@ -17,6 +17,7 @@ interface AuthContextData {
   authData: AuthData | null;
   loading: boolean;
   signIn(credentials: any): Promise<void>;
+  signUp(signupResponse: any): Promise<void>;
   signOut(): void;
 }
 
@@ -25,6 +26,7 @@ const AuthContext = createContext<AuthContextData>({
   authData: null,
   loading: true,
   signIn: async () => {}, // Dummy function
+  signUp: async () => {}, // Dummy function
   signOut: () => {},      // Dummy function
 });
 
@@ -86,6 +88,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  // The function to handle signing up and auto-authentication
+  const signUp = async (signupResponse: any) => {
+    try {
+      // Create the auth data object from the signup response
+      const newAuthData = {
+        token: signupResponse.token,
+        user: {
+          id: signupResponse.id,
+          username: signupResponse.username,
+          email: signupResponse.email,
+        },
+      };
+
+      // Set the state
+      setAuthData(newAuthData);
+
+      // Store the token and user data securely
+      await SecureStore.setItemAsync('authToken', newAuthData.token);
+      await SecureStore.setItemAsync('userData', JSON.stringify(newAuthData.user));
+
+    } catch (error) {
+      // If signup fails, re-throw the error so the component can handle it
+      throw error;
+    }
+  };
+
   // The function to handle signing out
   const signOut = async () => {
     // Clear the auth state
@@ -97,7 +125,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     // Provide the auth state and functions to all children components
-    <AuthContext.Provider value={{ authData, loading, signIn, signOut }}>
+    <AuthContext.Provider value={{ authData, loading, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );
