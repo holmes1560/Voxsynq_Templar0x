@@ -13,6 +13,7 @@ import { PanGestureHandler } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedGestureHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import AudioRecorderBar from '../src/components/audio/AudioRecorderBar';
 import CustomModal from '../src/components/CustomModal';
+import ImageMessageBubble from '../src/components/ImageMessageBubble';
 
 const SWIPE_THRESHOLD = 60;
 const ICON_SIZE = 24;
@@ -271,17 +272,29 @@ const GroupChatScreen = () => {
   const onMessageReceived = React.useCallback((msg) => {
     if (msg.groupId === Number(groupId)) {
       setMessages(prev => {
-        const updatedMessages = [...prev, msg];
-        // Find the latest message timestamp in the updated list
-        const latestMessage = updatedMessages.reduce((latest, m) => {
-          return new Date(m.timestamp).getTime() > new Date(latest.timestamp).getTime() ? m : latest;
-        }, msg);
-        if (groupId && authData?.user) {
-          const latestTimestamp = new Date(latestMessage.timestamp).getTime();
-          if (msg.senderId !== authData.user.id) {
-            messageService.markGroupAsRead(Number(groupId), latestTimestamp + 1);
+        // Check for duplicates to prevent tripled messages
+        const isDuplicate = prev.some(existingMsg => 
+          existingMsg.id === msg.id || 
+          (existingMsg.content === msg.content && 
+           existingMsg.senderId === msg.senderId && 
+           Math.abs(new Date(existingMsg.timestamp).getTime() - new Date(msg.timestamp).getTime()) < 1000)
+        );
+        
+        if (isDuplicate) {
+          return prev;
+        }
+        
+        // Add new message to the beginning since FlatList is inverted
+        const updatedMessages = [msg, ...prev];
+        
+        // Mark as read if message is from other user
+        if (msg.senderId !== authData?.user?.id && groupId && authData?.user) {
+          const timestamp = new Date(msg.timestamp).getTime();
+          if (!isNaN(timestamp)) {
+            messageService.markGroupAsRead(Number(groupId), timestamp + 1);
           }
         }
+        
         return updatedMessages;
       });
     }
@@ -586,7 +599,10 @@ const GroupChatScreen = () => {
                 <Text style={styles.sender}>{item.senderUsername}</Text>
               )}
               {item.imageUrl && (
-                <Image source={{ uri: item.imageUrl }} style={styles.messageImage} />
+                <ImageMessageBubble 
+                  imageUrl={item.imageUrl}
+                  onLongPress={() => handleLongPress(item)}
+                />
               )}
               {item.audioUrl ? (
                 <View style={{ width: 180 }}>
@@ -700,7 +716,7 @@ const GroupChatScreen = () => {
           ref={flatListRef}
           data={sortedMessages}
           renderItem={renderItem}
-          keyExtractor={item => item.id?.toString() || Math.random().toString()}
+          keyExtractor={item => item.id?.toString() || `${item.senderId}-${item.timestamp}-${Math.random()}`}
           inverted
           contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 12 }}
           extraData={audioRenderTick}
@@ -708,7 +724,7 @@ const GroupChatScreen = () => {
         {/* Reply Preview UI */}
         {replyState && (
           <View style={{ backgroundColor: '#eaf4ff', padding: 8, borderLeftWidth: 4, borderLeftColor: '#2196F3', margin: 8, borderRadius: 8 }}>
-            <Text style={{ color: '#2196F3', fontWeight: 'bold' }}>Replying to: {replyState.senderUsername || 'User'}</Text>
+            <Text style={{ color: '#2196F3', fontWeight: 'bold' }}>Replying to: {replyState.senderUsername === authData?.user?.username ? 'you' : (replyState.senderUsername || 'User')}</Text>
             <Text numberOfLines={1} style={{ color: '#333' }}>{replyState.content}</Text>
             <Pressable onPress={() => setReplyState(null)} style={{ position: 'absolute', right: 8, top: 8 }}>
               <Ionicons name="close" size={18} color="#888" />

@@ -32,9 +32,10 @@ import {
     View
 } from "react-native";
 import { PanGestureHandler } from 'react-native-gesture-handler';
-import ImageViewing from 'react-native-image-viewing';
+
 import Animated, { Easing, runOnJS, useAnimatedGestureHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import CustomModal from '../../src/components/CustomModal';
+import ImageMessageBubble from '../../src/components/ImageMessageBubble';
 
 type ChatMessage = any;
 
@@ -161,8 +162,6 @@ const ChatDetailScreen = () => {
   const [previewStatus, setPreviewStatus] = useState<any>(null);
 
   const { showActionSheetWithOptions } = useActionSheet();
-  const [visible, setIsVisible] = useState(false);
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [replyState, setReplyState] = useState<ChatMessage | null>(null);
 
   // Add ref for TextInput to focus it when reply gesture is performed
@@ -727,12 +726,15 @@ const ChatDetailScreen = () => {
           {/* Reply preview */}
           {message.replyToMessageId && (
             <View style={{ backgroundColor: '#f0f0f0', padding: 6, borderRadius: 6, marginBottom: 4, borderLeftWidth: 3, borderLeftColor: '#2196F3' }}>
-              <Text style={{ fontSize: 12, color: '#2196F3', fontWeight: 'bold' }}>Replying to {message.replyToMessageSender}</Text>
+              <Text style={{ fontSize: 12, color: '#2196F3', fontWeight: 'bold' }}>Replying to {message.replyToMessageSender === message.senderUsername ? 'you' : message.replyToMessageSender}</Text>
               <Text numberOfLines={1} style={{ fontSize: 12, color: '#666' }}>{message.replyToMessageContent}</Text>
             </View>
           )}
           {message.imageUrl ? (
-            <Image source={{ uri: message.imageUrl }} style={{ width: 180, height: 180, borderRadius: 12, marginBottom: 6 }} />
+            <ImageMessageBubble 
+              imageUrl={message.imageUrl}
+              onLongPress={() => handleMessageLongPress(message)}
+            />
           ) : isAudio ? (
             <View style={{ width: 180, paddingTop: 18, justifyContent: 'center' }}>
               <Text style={{
@@ -898,7 +900,7 @@ const ChatDetailScreen = () => {
         <FlatList
           data={messages}
           renderItem={renderMessage}
-          keyExtractor={(item) => item.id.toString()}
+          keyExtractor={(item) => item.id?.toString() || `${item.senderId}-${item.timestamp}-${Math.random()}`}
           style={styles.messagesListStyle}
           contentContainerStyle={styles.messagesContainer}
           inverted
@@ -906,7 +908,7 @@ const ChatDetailScreen = () => {
         {/* Reply Preview UI */}
         {replyState && (
           <View style={{ backgroundColor: '#eaf4ff', padding: 8, borderLeftWidth: 4, borderLeftColor: '#2196F3', margin: 8, borderRadius: 8 }}>
-            <Text style={{ color: '#2196F3', fontWeight: 'bold' }}>Replying to: {replyState.senderUsername || 'User'}</Text>
+            <Text style={{ color: '#2196F3', fontWeight: 'bold' }}>Replying to: {replyState.senderUsername === authData?.user?.username ? 'you' : (replyState.senderUsername || 'User')}</Text>
             <Text numberOfLines={1} style={{ color: '#333' }}>{replyState.content}</Text>
             <Pressable onPress={() => setReplyState(null)} style={{ position: 'absolute', right: 8, top: 8 }}>
               <Ionicons name="close" size={18} color="#888" />
@@ -986,12 +988,7 @@ const ChatDetailScreen = () => {
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-      <ImageViewing
-        images={selectedImage ? [{ uri: selectedImage }] : []}
-        imageIndex={0}
-        visible={visible}
-        onRequestClose={() => setIsVisible(false)}
-      />
+
 
       {/* Message Action Popover */}
       <Modal
