@@ -63,6 +63,7 @@ export const userService = {
   updateMe: (data: any) => request('/users/me', 'PUT', data),
   changePassword: (data: any) => request('/users/me/password', 'PUT', data),
   deleteMe: () => request('/users/me', 'DELETE'),
+  getOnlineChatContacts: () => request('/users/online-chat-contacts', 'GET'),
   
   // User status methods
   getUserStatus: (userId: number) => request(`/user-status/${userId}`, 'GET'),

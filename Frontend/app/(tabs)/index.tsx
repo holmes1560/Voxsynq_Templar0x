@@ -49,8 +49,8 @@ const HomeScreen = () => {
       if (!authData?.user) return;
       try {
         setLoading(true);
-        const users = await userService.getAllUsers();
-        setContacts(users.filter((user: any) => user.id !== authData.user!.id));
+        const onlineChatContacts = await userService.getOnlineChatContacts();
+        setContacts(onlineChatContacts);
       } catch (err) { console.error("Failed to load home screen data", err); }
       finally { setLoading(false); }
     };
@@ -68,8 +68,8 @@ const HomeScreen = () => {
       setIsRefreshing(true);
       if (!authData?.user) return;
       try {
-        const users = await userService.getAllUsers();
-        setContacts(users.filter((user: any) => user.id !== authData.user!.id));
+        const onlineChatContacts = await userService.getOnlineChatContacts();
+        setContacts(onlineChatContacts);
         // Also refresh unread count on pull-to-refresh
         await refreshUnreadCount();
       } catch (err) { console.error(err); }
@@ -85,8 +85,8 @@ const HomeScreen = () => {
       contact: user.username,
       contactId: user.id.toString(),
       type: 'message' as 'message' | 'call' | 'video',
-      reason: index === 0 ? "They're online and active" : 'You usually chat on Tuesdays',
-      icon: index === 0 ? 'wifi' : 'calendar',
+      reason: index === 0 ? "They're online and you've chatted before" : 'You have an active conversation',
+      icon: index === 0 ? 'wifi' : 'chatbubbles',
   }));
 
   // Get the display value for unread count
@@ -121,7 +121,7 @@ const HomeScreen = () => {
           <View style={styles.statsContainer}>
             <QuickStat title="Active Calls" value="0" icon="call" color="#4CAF50" onPress={() => router.push('/(tabs)/calls')} />
             <QuickStat title="Unread" value={getUnreadDisplayValue()} icon="chatbubbles" color="#FF9800" onPress={() => router.push('/(tabs)/chats')} />
-            <QuickStat title="Online Friends" value={contacts.length.toString()} icon="people" color="#007AFF" onPress={() => router.push('/(tabs)/contacts')} />
+            <QuickStat title="Online Chat Contacts" value={contacts.length.toString()} icon="people" color="#007AFF" onPress={() => router.push('/(tabs)/contacts')} />
           </View>
         </View>
 

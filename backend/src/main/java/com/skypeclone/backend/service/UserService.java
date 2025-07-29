@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import com.skypeclone.backend.dto.ChangePasswordRequest;
 import com.skypeclone.backend.dto.UpdateUserRequest;
 import com.skypeclone.backend.dto.UserDto;
+import com.skypeclone.backend.dto.UserStatusDto;
 import com.skypeclone.backend.model.User;
 import com.skypeclone.backend.repository.UserRepository;
 
@@ -25,6 +26,12 @@ public class UserService {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private MessageService messageService;
+
+    @Autowired
+    private UserStatusService userStatusService;
 
     public List<UserDto> getAllUsers() {
         List<User> users = userRepository.findAll();
@@ -84,5 +91,46 @@ public class UserService {
 
     public UserDto convertToDto(User user) {
         return new UserDto(user, baseUrl);
+    }
+
+    /**
+     * Get online users that the current user is currently chatting with
+     */
+    public List<UserDto> getOnlineChatContacts(Long currentUserId) {
+        // Get all conversations for the current user
+        var conversations = messageService.getConversations(currentUserId);
+        
+        // Extract unique user IDs from conversations (excluding the current user)
+        var chatUserIds = conversations.stream()
+            .flatMap(convo -> {
+                if (convo.getSenderId().equals(currentUserId)) {
+                    return java.util.stream.Stream.of(convo.getRecipientId());
+                } else {
+                    return java.util.stream.Stream.of(convo.getSenderId());
+                }
+            })
+            .distinct()
+            .collect(Collectors.toList());
+        
+        // Get online status for all users
+        var allUserStatuses = userStatusService.getAllUsersStatus();
+        var onlineUserIds = allUserStatuses.stream()
+            .filter(UserStatusDto::getIsOnline)
+            .map(UserStatusDto::getUserId)
+            .collect(Collectors.toSet());
+        
+        // Filter chat contacts to only include online users
+        var onlineChatUserIds = chatUserIds.stream()
+            .filter(onlineUserIds::contains)
+            .collect(Collectors.toList());
+        
+        // Get user details for online chat contacts
+        return onlineChatUserIds.stream()
+            .map(userId -> {
+                User user = userRepository.findById(userId).orElse(null);
+                return user != null ? convertToDto(user) : null;
+            })
+            .filter(user -> user != null)
+            .collect(Collectors.toList());
     }
 }

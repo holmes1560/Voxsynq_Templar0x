@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import com.skypeclone.backend.security.services.UserDetailsImpl;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,10 +38,26 @@ public class UserController {
 
     @GetMapping("/me")
     @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<UserDto> getCurrentUser(Authentication authentication) {
-        String username = authentication.getName();
-        UserDto userDto = userService.getCurrentUser(username);
-        return ResponseEntity.ok(userDto);
+    public ResponseEntity<UserDto> getCurrentUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
+        
+        UserDto currentUser = userService.getCurrentUser(userDetails.getUsername());
+        return ResponseEntity.ok(currentUser);
+    }
+
+    /**
+     * Get online users that the current user is currently chatting with
+     */
+    @GetMapping("/online-chat-contacts")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<List<UserDto>> getOnlineChatContacts() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
+        Long currentUserId = userDetails.getId();
+        
+        List<UserDto> onlineChatContacts = userService.getOnlineChatContacts(currentUserId);
+        return ResponseEntity.ok(onlineChatContacts);
     }
 
     @PutMapping("/me")

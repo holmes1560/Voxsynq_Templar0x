@@ -20,7 +20,6 @@ import {
     Alert,
     Dimensions,
     FlatList,
-    Image,
     KeyboardAvoidingView,
     Modal,
     Platform,
