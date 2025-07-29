@@ -4,7 +4,7 @@ import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useGroups, useSetGroups, useUpdateGroup } from '@/context/GroupContext';
 import { useUserStatus } from '@/hooks/useUserStatus';
-import { chatService, groupService, messageService } from '@/services/api';
+import { chatService, groupService, messageService, userService } from '@/services/api';
 import { useGroupWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -155,7 +155,10 @@ const ChatsListScreen = () => {
   const [selectedChats, setSelectedChats] = useState(new Set());
 
   // NEW: Filter state
-  const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'unread', 'groups'
+  const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'unread', 'groups', 'private', 'online'
+
+  // State for online users
+  const [onlineUsers, setOnlineUsers] = useState<any[]>([]);
 
   // Animation refs from the new version
   const translateY = useRef(new Animated.Value(0)).current;
@@ -199,6 +202,15 @@ const ChatsListScreen = () => {
         }));
         setConversations(convosWithUnread);
         setGroups(groupsWithLatest);
+
+        // Fetch online chat contacts
+        try {
+          const onlineChatContacts = await userService.getOnlineChatContacts();
+          setOnlineUsers(onlineChatContacts);
+        } catch (error) {
+          console.error('Failed to fetch online chat contacts:', error);
+          setOnlineUsers([]);
+        }
       } catch (error) {
         Alert.alert("Error", "Could not load your conversations.");
       } finally {
@@ -425,6 +437,14 @@ const ChatsListScreen = () => {
       case 'private':
         allChats = allChats.filter(chat => !chat.isGroup);
         break;
+      case 'online':
+        // Filter to show only private chats where the other user is online
+        allChats = allChats.filter(chat => {
+          if (chat.isGroup) return false; // Only private chats
+          const otherUserId = chat.senderId === authData?.user?.id ? chat.recipientId : chat.senderId;
+          return onlineUsers.some(onlineUser => onlineUser.id === otherUserId);
+        });
+        break;
       case 'all':
       default:
         // No filtering needed
@@ -432,7 +452,7 @@ const ChatsListScreen = () => {
     }
 
     return allChats;
-  }, [filteredGroupChats, filteredConversations, activeFilter]);
+  }, [filteredGroupChats, filteredConversations, activeFilter, onlineUsers, authData]);
 
   // --- RENDER ITEM: Kept beautiful UI, adapted logic to our data structure ---
   const renderChatItem = ({ item }) => {
@@ -625,6 +645,7 @@ const ChatsListScreen = () => {
         unreadCount={mergedChats.filter(chat => chat.unreadCount > 0).length}
         groupsCount={groups.length}
         privateCount={conversations.length}
+        onlineCount={onlineUsers.length}
       />
 
       {/* Search Bar */}

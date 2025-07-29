@@ -7,6 +7,7 @@ interface ChatFilterButtonsProps {
   unreadCount: number;
   groupsCount: number;
   privateCount: number;
+  onlineCount: number;
 }
 
 const ChatFilterButtons: React.FC<ChatFilterButtonsProps> = ({
@@ -14,7 +15,8 @@ const ChatFilterButtons: React.FC<ChatFilterButtonsProps> = ({
   onFilterChange,
   unreadCount,
   groupsCount,
-  privateCount
+  privateCount,
+  onlineCount
 }) => {
   return (
     <View style={styles.filterContainer}>
@@ -56,6 +58,15 @@ const ChatFilterButtons: React.FC<ChatFilterButtonsProps> = ({
         >
           <Text style={[styles.filterButtonText, activeFilter === 'private' && styles.filterButtonTextActive]}>
             Private ({privateCount})
+          </Text>
+        </Pressable>
+
+        <Pressable 
+          style={[styles.filterButton, activeFilter === 'online' && styles.filterButtonActive]}
+          onPress={() => onFilterChange('online')}
+        >
+          <Text style={[styles.filterButtonText, activeFilter === 'online' && styles.filterButtonTextActive]}>
+            Online ({onlineCount})
           </Text>
         </Pressable>
       </ScrollView>
