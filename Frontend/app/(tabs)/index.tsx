@@ -1,7 +1,9 @@
 import { MoodRecommendationItem } from '@/components/home/MoodRecommendationItem';
 import { useAuth } from '@/context/AuthContext';
+import { useUnreadCount } from '@/hooks/useUnreadCount';
 import { userService } from '@/services/api';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -15,7 +17,15 @@ import {
     View
 } from 'react-native';
 
-const QuickStat = ({ title, value, icon, color, onPress }) => (
+interface QuickStatProps {
+  title: string;
+  value: string;
+  icon: string;
+  color: string;
+  onPress: () => void;
+}
+
+const QuickStat: React.FC<QuickStatProps> = ({ title, value, icon, color, onPress }) => (
     <Pressable style={styles.statsCard} onPress={onPress}>
         <View style={[styles.statsIcon, { backgroundColor: `${color}20` }]}>
             <Ionicons name={icon as any} size={24} color={color} />
@@ -28,36 +38,46 @@ const QuickStat = ({ title, value, icon, color, onPress }) => (
 const HomeScreen = () => {
   const router = useRouter();
   const { authData } = useAuth();
+  const { totalUnreadCount, loading: unreadLoading, refreshUnreadCount } = useUnreadCount();
 
-  const [contacts, setContacts] = useState([]);
+  const [contacts, setContacts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
     const loadData = async () => {
-      if (!authData) return;
+      if (!authData?.user) return;
       try {
         setLoading(true);
         const users = await userService.getAllUsers();
-        setContacts(users.filter(user => user.id !== authData.user.id));
+        setContacts(users.filter((user: any) => user.id !== authData.user!.id));
       } catch (err) { console.error("Failed to load home screen data", err); }
       finally { setLoading(false); }
     };
     loadData();
   }, [authData]);
 
+  // Refresh unread count when screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      refreshUnreadCount();
+    }, [refreshUnreadCount])
+  );
+
   const onRefresh = useCallback(async () => {
       setIsRefreshing(true);
-      if (!authData) return;
+      if (!authData?.user) return;
       try {
         const users = await userService.getAllUsers();
-        setContacts(users.filter(user => user.id !== authData.user.id));
+        setContacts(users.filter((user: any) => user.id !== authData.user!.id));
+        // Also refresh unread count on pull-to-refresh
+        await refreshUnreadCount();
       } catch (err) { console.error(err); }
       setIsRefreshing(false);
-  }, [authData]);
+  }, [authData, refreshUnreadCount]);
 
   const handleSendMessage = (contactId: string, contactName: string) => {
-    router.push({ pathname: `/chat/${contactId}`, params: { contactName } });
+    router.push({ pathname: `/chat/${contactId}` as any, params: { contactName } });
   };
 
   const moodRecommendations = contacts.slice(0, 2).map((user: any, index: number) => ({
@@ -68,6 +88,14 @@ const HomeScreen = () => {
       reason: index === 0 ? "They're online and active" : 'You usually chat on Tuesdays',
       icon: index === 0 ? 'wifi' : 'calendar',
   }));
+
+  // Get the display value for unread count
+  const getUnreadDisplayValue = () => {
+    if (unreadLoading) {
+      return "...";
+    }
+    return totalUnreadCount.toString();
+  };
 
   if (loading) {
     return (
@@ -92,8 +120,8 @@ const HomeScreen = () => {
           <Text style={styles.sectionTitle}>Quick Stats</Text>
           <View style={styles.statsContainer}>
             <QuickStat title="Active Calls" value="0" icon="call" color="#4CAF50" onPress={() => router.push('/(tabs)/calls')} />
-            <QuickStat title="Unread" value="0" icon="chatbubbles" color="#FF9800" onPress={() => router.push('/(tabs)/chats')} />
-            <QuickStat title="Online Friends" value={contacts.length} icon="people" color="#007AFF" onPress={() => router.push('/(tabs)/contacts')} />
+            <QuickStat title="Unread" value={getUnreadDisplayValue()} icon="chatbubbles" color="#FF9800" onPress={() => router.push('/(tabs)/chats')} />
+            <QuickStat title="Online Friends" value={contacts.length.toString()} icon="people" color="#007AFF" onPress={() => router.push('/(tabs)/contacts')} />
           </View>
         </View>
 
