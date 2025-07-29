@@ -4,7 +4,7 @@ import StatusIndicator from '@/components/StatusIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { useGroups, useSetGroups, useUpdateGroup } from '@/context/GroupContext';
 import { useUserStatus } from '@/hooks/useUserStatus';
-import { chatService, groupService, messageService } from '@/services/api';
+import { chatService, groupService, messageService, userService } from '@/services/api';
 import { useGroupWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -146,7 +146,6 @@ const ChatsListScreen = () => {
   // --- STATE MANAGEMENT: Merged from both versions ---
   // State from our working version
   const [conversations, setConversations] = useState([]);
-  const [groupChats, setGroupChats] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // UI state from the new version
@@ -180,21 +179,60 @@ const ChatsListScreen = () => {
 
   // --- DATA FETCHING LOGIC: Transplanted from our working version ---
   useEffect(() => {
-    const loadConversations = async () => {
+    const loadData = async () => {
       if (!authData?.user?.id) return;
       
       try {
         setLoading(true);
-        const data = await messageService.getConversations();
-        setConversations(data);
+        const [convos, groupsData] = await Promise.all([
+          messageService.getConversations(),
+          groupService.getGroups(),
+        ]);
+
+        // Fetch latest messages and unread counts for groups
+        const groupsWithLatest = await Promise.all(groupsData.map(async group => {
+          try {
+            const messages = await messageService.getGroupMessages(group.id);
+            const latest = messages.length > 0 ? messages[messages.length - 1] : null;
+            let unreadCount = 0;
+            try {
+              unreadCount = await chatService.getGroupUnreadCount(group.id);
+            } catch {}
+            return { ...group, latestMessage: latest, unreadCount };
+          } catch {
+            return { ...group, latestMessage: null, unreadCount: 0 };
+          }
+        }));
+
+        // Fetch unread counts for private chats
+        const convosWithUnread = await Promise.all(convos.map(async convo => {
+          let unreadCount = 0;
+          try {
+            const otherUserId = convo.senderId === authData.user.id ? convo.recipientId : convo.senderId;
+            unreadCount = await chatService.getPrivateUnreadCount(otherUserId);
+          } catch {}
+          return { ...convo, unreadCount };
+        }));
+
+        setConversations(convosWithUnread);
+        setGroups(groupsWithLatest);
+
+        // Fetch online chat contacts
+        try {
+          const onlineChatContacts = await userService.getOnlineChatContacts();
+          setOnlineUsers(onlineChatContacts);
+        } catch (error) {
+          console.error('Failed to fetch online chat contacts:', error);
+          setOnlineUsers([]);
+        }
       } catch (error) {
-        console.error('Error loading conversations:', error);
+        console.error('Error loading data:', error);
       } finally {
         setLoading(false);
       }
     };
 
-    loadConversations();
+    loadData();
   }, [authData?.user?.id]);
 
   // Helper to update unread count for a group

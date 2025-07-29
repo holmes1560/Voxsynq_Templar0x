@@ -4,12 +4,15 @@ import { Stack, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 // NEW: Import our working API and auth services
+import CustomModal from '@/components/CustomModal';
 import { useAuth } from '@/context/AuthContext';
+import { useUpdateGroup } from '@/context/GroupContext';
 import { fileService, groupService, userService } from '@/services/api';
 
 const NewGroupChatScreen = () => {
   const router = useRouter();
   const { authData } = useAuth(); // To filter ourselves out of the list
+  const updateGroup = useUpdateGroup(); // To add the new group to the context
 
   // --- REPLACED LOGIC: State holds users from our backend ---
   const [allUsers, setAllUsers] = useState([]);
@@ -20,6 +23,10 @@ const NewGroupChatScreen = () => {
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [groupName, setGroupName] = useState('');
   const [groupImage, setGroupImage] = useState(null);
+
+  // --- NEW: State for success modal ---
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [createdGroup, setCreatedGroup] = useState(null);
 
   // --- REPLACED LOGIC: Fetch users from our backend API ---
   useEffect(() => {
@@ -92,7 +99,9 @@ const NewGroupChatScreen = () => {
         imageUrl,
         memberIds: selectedUserIds,
       });
-      Alert.alert("Group Created!", `Name: ${group.name}\nMembers: ${group.memberIds.length}`,[{ text: 'OK', onPress: () => router.replace(`/group-info?groupId=${group.id}`) }]);
+      setCreatedGroup(group); // Set the group for the modal
+      setShowSuccessModal(true); // Show the success modal
+      updateGroup(group); // Add the new group to the context
     } catch (e) {
       Alert.alert('Error', e.message || 'Failed to create group.');
     }
@@ -175,6 +184,24 @@ const NewGroupChatScreen = () => {
           style={{ flex: 1, marginTop: 10 }}
         />
       )}
+
+      <CustomModal
+        visible={showSuccessModal}
+        onClose={() => setShowSuccessModal(false)}
+        title="Group Created!"
+        subtitle={createdGroup ? `Name: ${createdGroup.name}\nMembers: ${selectedUsers.length}` : ''}
+        actions={[
+          {
+            label: 'OK',
+            onPress: () => {
+              setShowSuccessModal(false);
+              if (createdGroup) {
+                router.replace(`/group-info?groupId=${createdGroup.id}`);
+              }
+            }
+          }
+        ]}
+      />
     </SafeAreaView>
   );
 };

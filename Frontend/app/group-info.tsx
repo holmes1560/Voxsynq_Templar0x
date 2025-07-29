@@ -1,4 +1,5 @@
 import Avatar from '@/components/Avatar';
+import CustomModal from '@/components/CustomModal';
 import { useAuth } from '@/context/AuthContext';
 import { useUpdateGroup } from '@/context/GroupContext';
 import { fileService, groupService, userService } from '@/services/api';
@@ -23,6 +24,12 @@ const GroupInfoScreen = () => {
   const [selectedToAdd, setSelectedToAdd] = useState([]);
   const updateGroup = useUpdateGroup();
   const [imageError, setImageError] = useState(false);
+  
+  // --- NEW: State for delete confirmation modal ---
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  
+  // --- NEW: State for success modal ---
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -98,18 +105,17 @@ const GroupInfoScreen = () => {
     ]);
   };
   const handleDeleteGroup = async () => {
-    Alert.alert('Delete Group', 'Are you sure? This cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => {
-        try {
-          await groupService.deleteGroup(Number(groupId));
-          Alert.alert('Group deleted');
-          router.replace('/(tabs)/chats');
-        } catch (e) {
-          Alert.alert('Error', e.message || 'Failed to delete group.');
-        }
-      }}
-    ]);
+    setShowDeleteModal(true);
+  };
+  
+  const confirmDeleteGroup = async () => {
+    try {
+      await groupService.deleteGroup(Number(groupId));
+      setShowDeleteModal(false);
+      setShowSuccessModal(true);
+    } catch (e) {
+      Alert.alert('Error', e.message || 'Failed to delete group.');
+    }
   };
   const openAddMembers = async () => {
     setAddingMembers(true);
@@ -278,6 +284,43 @@ const GroupInfoScreen = () => {
           <Text style={styles.deleteButtonText}>Delete Group</Text>
         </Pressable>
       )}
+      
+      <CustomModal
+        visible={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        title="Delete Group"
+        subtitle="Are you sure? This cannot be undone."
+        actions={[
+          {
+            label: 'Cancel',
+            onPress: () => setShowDeleteModal(false)
+          },
+          {
+            label: 'Delete',
+            onPress: confirmDeleteGroup,
+            color: '#ff4444'
+          }
+        ]}
+      />
+      
+      <CustomModal
+        visible={showSuccessModal}
+        onClose={() => {
+          setShowSuccessModal(false);
+          router.replace('/(tabs)/chats');
+        }}
+        title="Group Deleted"
+        subtitle="The group has been successfully deleted."
+        actions={[
+          {
+            label: 'OK',
+            onPress: () => {
+              setShowSuccessModal(false);
+              router.replace('/(tabs)/chats');
+            }
+          }
+        ]}
+      />
     </SafeAreaView>
   );
 };
