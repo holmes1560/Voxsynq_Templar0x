@@ -80,14 +80,48 @@ const HomeScreen = () => {
     router.push({ pathname: `/chat/${contactId}` as any, params: { contactName } });
   };
 
-  const moodRecommendations = contacts.slice(0, 2).map((user: any, index: number) => ({
-      id: user.id.toString(),
-      contact: user.username,
-      contactId: user.id.toString(),
-      type: 'message' as 'message' | 'call' | 'video',
-      reason: index === 0 ? "They're online and you've chatted before" : 'You have an active conversation',
-      icon: index === 0 ? 'wifi' : 'chatbubbles',
-  }));
+  const handleOnlineContactClick = (contactId: string, contactName: string) => {
+    if (contactId === 'new-chat') {
+      router.push('/new-chat');
+    } else if (contactId === 'browse-contacts') {
+      router.push('/(tabs)/contacts');
+    } else {
+      router.push({ pathname: '/(tabs)/chats', params: { filter: 'online' } });
+    }
+  };
+
+  const moodRecommendations = contacts.length > 0 
+    ? contacts.slice(0, 2).map((user: any, index: number) => {
+        const today = new Date();
+        const dayOfWeek = today.toLocaleDateString('en-US', { weekday: 'long' });
+        
+        return {
+          id: user.id.toString(),
+          contact: user.username,
+          contactId: user.id.toString(),
+          type: 'message' as 'message' | 'call' | 'video',
+          reason: index === 0 ? "They're online and active" : `You usually chat on ${dayOfWeek}s`,
+          icon: index === 0 ? 'wifi' : 'calendar',
+        };
+      })
+    : [
+        {
+          id: 'new-chat',
+          contact: 'Start a new chat',
+          contactId: 'new-chat',
+          type: 'message' as 'message' | 'call' | 'video',
+          reason: 'Connect with friends',
+          icon: 'add-circle',
+        },
+        {
+          id: 'browse-contacts',
+          contact: 'Browse contacts',
+          contactId: 'browse-contacts',
+          type: 'message' as 'message' | 'call' | 'video',
+          reason: 'Find people to chat with',
+          icon: 'people',
+        }
+      ];
 
   // Get the display value for unread count
   const getUnreadDisplayValue = () => {
@@ -121,7 +155,7 @@ const HomeScreen = () => {
           <View style={styles.statsContainer}>
             <QuickStat title="Active Calls" value="0" icon="call" color="#4CAF50" onPress={() => router.push('/(tabs)/calls')} />
             <QuickStat title="Unread" value={getUnreadDisplayValue()} icon="chatbubbles" color="#FF9800" onPress={() => router.push('/(tabs)/chats')} />
-            <QuickStat title="Online Chat Contacts" value={contacts.length.toString()} icon="people" color="#007AFF" onPress={() => router.push('/(tabs)/contacts')} />
+            <QuickStat title="Online Friends" value={contacts.length.toString()} icon="people" color="#007AFF" onPress={() => router.push({ pathname: '/(tabs)/chats', params: { filter: 'online' } })} />
           </View>
         </View>
 
@@ -131,7 +165,7 @@ const HomeScreen = () => {
             <MoodRecommendationItem
                 key={recommendation.id}
                 recommendation={recommendation}
-                onSendMessage={() => handleSendMessage(recommendation.contactId, recommendation.contact)}
+                onSendMessage={() => handleOnlineContactClick(recommendation.contactId, recommendation.contact)}
             />
           ))}
         </View>

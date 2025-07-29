@@ -7,7 +7,7 @@ import { useUserStatus } from '@/hooks/useUserStatus';
 import { chatService, groupService, messageService, userService } from '@/services/api';
 import { useGroupWebSocket, useWebSocket } from '@/services/useWebSocket';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
     ActivityIndicator,
@@ -159,6 +159,17 @@ const ChatsListScreen = () => {
 
   // State for online users
   const [onlineUsers, setOnlineUsers] = useState<any[]>([]);
+
+  // Get filter parameter from navigation
+  const params = useLocalSearchParams();
+  const initialFilter = params.filter as string;
+
+  // Set initial filter if provided via navigation
+  useEffect(() => {
+    if (initialFilter && ['all', 'unread', 'groups', 'private', 'online'].includes(initialFilter)) {
+      setActiveFilter(initialFilter);
+    }
+  }, [initialFilter]);
 
   // Animation refs from the new version
   const translateY = useRef(new Animated.Value(0)).current;
