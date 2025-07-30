@@ -94,34 +94,44 @@ class WebSocketManager {
 
   subscribe(topic: string, callback: (message: any) => void): void {
     if (!this.client?.connected) {
-      this.subscriptions.set(topic, callback);
+      console.warn('[WebSocket] Cannot subscribe: not connected');
       return;
     }
 
     try {
-      this.client.subscribe(topic, (message) => {
+      const subscription = this.client.subscribe(topic, (message) => {
         try {
-          const receivedMessage = JSON.parse(message.body);
-          callback(receivedMessage);
+          const body = JSON.parse(message.body);
+          callback(body);
         } catch (error) {
           console.error('[WebSocket] Failed to parse message:', error);
         }
       });
+      
       this.subscriptions.set(topic, callback);
+      console.log(`[WebSocket] Subscribed to ${topic}`);
     } catch (error) {
-      console.error('[WebSocket] Failed to subscribe to topic:', topic, error);
+      console.error('[WebSocket] Failed to subscribe:', error);
     }
   }
 
   unsubscribe(topic: string): void {
-    this.subscriptions.delete(topic);
-    // Note: STOMP.js doesn't provide a direct unsubscribe method
-    // The subscription will be cleaned up when the client disconnects
+    if (!this.client?.connected) {
+      console.warn('[WebSocket] Cannot unsubscribe: not connected');
+      return;
+    }
+
+    try {
+      this.subscriptions.delete(topic);
+      console.log(`[WebSocket] Unsubscribed from ${topic}`);
+    } catch (error) {
+      console.error('[WebSocket] Failed to unsubscribe:', error);
+    }
   }
 
   sendMessage(destination: string, message: any): void {
     if (!this.client?.connected) {
-      console.warn('[WebSocket] Cannot send message - not connected');
+      console.warn('[WebSocket] Cannot send message: not connected');
       return;
     }
 
@@ -130,6 +140,7 @@ class WebSocketManager {
         destination,
         body: JSON.stringify(message),
       });
+      console.log(`[WebSocket] Sent message to ${destination}:`, message);
     } catch (error) {
       console.error('[WebSocket] Failed to send message:', error);
     }
@@ -218,11 +229,23 @@ export const useCallWebSocket = (userId: number, onCallMessage: (message: any) =
   const manager = useRef(WebSocketManager.getInstance());
 
   useEffect(() => {
-    if (!userId || !authData?.user?.id) return;
+    if (!userId || !authData?.user?.id) {
+      // Disconnect if we don't have valid auth data
+      if (isConnected) {
+        setIsConnected(false);
+        manager.current.disconnect();
+      }
+      return;
+    }
 
     const connectAndSubscribe = async () => {
       try {
         const token = await SecureStore.getItemAsync('authToken');
+        if (!token) {
+          console.warn('[useCallWebSocket] No token available, skipping connection');
+          return;
+        }
+        
         await manager.current.connect(token);
         
         const topic = `/topic/call/${userId}`;
@@ -231,18 +254,33 @@ export const useCallWebSocket = (userId: number, onCallMessage: (message: any) =
         setIsConnected(true);
       } catch (error) {
         console.error('[useCallWebSocket] Connection failed:', error);
+        setIsConnected(false);
       }
     };
 
     connectAndSubscribe();
 
     return () => {
-      manager.current.unsubscribe(`/topic/call/${userId}`);
+      if (userId) {
+        manager.current.unsubscribe(`/topic/call/${userId}`);
+      }
     };
-  }, [userId, authData?.user?.id, onCallMessage]);
+  }, [userId, authData?.user?.id, onCallMessage, isConnected]);
+
+  // Cleanup effect when auth data becomes null
+  useEffect(() => {
+    if (!authData?.user?.id && isConnected) {
+      console.log('[useCallWebSocket] Auth data cleared, disconnecting');
+      setIsConnected(false);
+      manager.current.disconnect();
+    }
+  }, [authData?.user?.id, isConnected]);
 
   const sendCallSignal = useCallback((signal: any) => {
-    if (!authData?.user) return;
+    if (!authData?.user) {
+      console.warn('[useCallWebSocket] Cannot send signal: no auth data');
+      return;
+    }
     manager.current.sendMessage('/app/call.signal', signal);
   }, [authData?.user]);
 

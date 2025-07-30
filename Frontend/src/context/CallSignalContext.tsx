@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { useCallWebSocket } from '../services/useWebSocket';
-import { useAuth } from './AuthContext';
+import { useAuth, useSafeUser } from './AuthContext';
 
 export interface CallSignal {
   type: 'CALL_OFFER' | 'CALL_ANSWER' | 'CALL_ICE' | 'CALL_END' | 'CALL_REJECT' | 'SWITCH_TO_VIDEO';
@@ -44,6 +44,7 @@ const CallSignalContext = createContext<CallSignalContextType | undefined>(undef
 
 export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { authData } = useAuth();
+  const { user, userId } = useSafeUser();
   const [callState, setCallState] = useState<CallState>({
     isInCall: false,
     isCaller: false,
@@ -62,7 +63,7 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     switch (message.type) {
       case 'CALL_OFFER':
         // Handle incoming call offer
-        if (message.toUserId === authData?.user?.id) {
+        if (message.toUserId === userId) {
           // Show incoming call UI
           console.log('[CallSignal] Incoming call from:', message.fromUserName);
         }
@@ -113,10 +114,10 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       default:
         console.warn('[CallSignal] Unknown message type:', message.type);
     }
-  }, [authData?.user?.id, callState.callId]);
+  }, [userId, callState.callId]);
 
   const { sendCallSignal: sendSignal, isConnected } = useCallWebSocket(
-    authData?.user?.id || 0,
+    userId || 0,
     handleCallMessage
   );
 
@@ -138,10 +139,10 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [isConnected, sendSignal]);
 
   const endCall = useCallback(() => {
-    if (callState.isInCall && callState.callId && callState.remoteUserId && authData?.user?.id) {
+    if (callState.isInCall && callState.callId && callState.remoteUserId && userId) {
       sendCallSignal({
         type: 'CALL_END',
-        fromUserId: authData.user.id,
+        fromUserId: userId,
         toUserId: callState.remoteUserId,
         callId: callState.callId,
       });
@@ -155,7 +156,7 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       isCameraOn: true,
       isSpeakerOn: false,
     });
-  }, [callState.isInCall, callState.callId, callState.remoteUserId, authData?.user?.id, sendCallSignal]);
+  }, [callState.isInCall, callState.callId, callState.remoteUserId, userId, sendCallSignal]);
 
   const toggleMute = useCallback(() => {
     setCallState(prev => ({
@@ -214,12 +215,12 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // Heartbeat: send every 30 seconds while in a call
   React.useEffect(() => {
     let heartbeatInterval: NodeJS.Timeout | null = null;
-    if (callState.isInCall && callState.callId && callState.remoteUserId && authData?.user?.id) {
+    if (callState.isInCall && callState.callId && callState.remoteUserId && userId) {
       heartbeatInterval = setInterval(() => {
-        if (authData?.user?.id) { // Double check in case authData becomes null
+        if (userId) { // Double check in case authData becomes null
           sendCallSignal({
             type: 'CALL_HEARTBEAT',
-            fromUserId: authData.user.id,
+            fromUserId: userId,
             toUserId: callState.remoteUserId,
             callId: callState.callId,
           });
@@ -229,7 +230,22 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return () => {
       if (heartbeatInterval) clearInterval(heartbeatInterval);
     };
-  }, [callState.isInCall, callState.callId, callState.remoteUserId, authData?.user?.id, sendCallSignal]);
+  }, [callState.isInCall, callState.callId, callState.remoteUserId, userId, sendCallSignal]);
+
+  // Clear call state when auth data becomes null (logout)
+  React.useEffect(() => {
+    if (!userId && callState.isInCall) {
+      console.log('[CallSignal] Auth data cleared, ending call');
+      setCallState({
+        isInCall: false,
+        isCaller: false,
+        isConnected: false,
+        isMuted: false,
+        isCameraOn: true,
+        isSpeakerOn: false,
+      });
+    }
+  }, [userId, callState.isInCall]);
 
   const contextValue: CallSignalContextType = {
     sendCallSignal,

@@ -1,4 +1,4 @@
-import { AuthProvider, useAuth } from '@/context/AuthContext'; // Make sure this path is correct!
+import { AuthProvider, useAuth, useSafeUser } from '@/context/AuthContext'; // Make sure this path is correct!
 import { CallSignalProvider } from '@/context/CallSignalContext';
 import { EndedCallContext } from '@/context/EndedCallContext';
 import { GroupProvider } from '@/context/GroupContext';
@@ -22,6 +22,7 @@ export const useEndedCall = () => useContext(EndedCallContext);
 
 const InitialLayout = () => {
   const { authData, loading } = useAuth();
+  const { userId, user } = useSafeUser();
   const segments = useSegments();
   const router = useRouter();
   const navigationState = useRootNavigationState();
@@ -30,7 +31,6 @@ const InitialLayout = () => {
   const [incomingCall, setIncomingCall] = React.useState(null);
   const [endedCallId, setEndedCallId] = React.useState(null);
   const [switchToVideo, setSwitchToVideo] = React.useState(null);
-  const userId = authData?.user?.id;
   const onCallMessage = useCallback((msg) => {
     if (msg.type === 'CALL_OFFER') {
       setIncomingCall(msg);
@@ -41,7 +41,7 @@ const InitialLayout = () => {
       setSwitchToVideo(msg);
     } else if (msg.type === 'CALL_ANSWER') {
       // Only handle if this user is the caller
-      if (authData?.user?.id === msg.toUserId) {
+      if (userId === msg.toUserId) {
         // Route to the call screen with the synchronized start time
         const callType = msg.callType || msg.type;
         router.replace({
@@ -57,19 +57,21 @@ const InitialLayout = () => {
         });
       }
     }
-  }, [authData?.user?.id, router]);
-  const { sendCallSignal } = useCallWebSocket(userId, onCallMessage);
+  }, [userId, router]);
+  
+  // Only create WebSocket connection if we have valid auth data
+  const { sendCallSignal } = useCallWebSocket(userId || 0, onCallMessage);
 
   const handleAcceptCall = () => {
-    if (!incomingCall || !authData?.user) return;
+    if (!incomingCall || !user) return;
     const callStartTime = Date.now();
     sendCallSignal({
       type: 'CALL_ANSWER',
-      fromUserId: authData.user.id,
+      fromUserId: userId,
       toUserId: incomingCall.fromUserId,
       callId: incomingCall.callId,
       callStartTime,
-      fromUserName: authData.user.username,
+      fromUserName: user.username,
     });
     setIncomingCall(null);
     const callType = incomingCall.callType || incomingCall.type;
@@ -86,11 +88,11 @@ const InitialLayout = () => {
     });
   };
   const handleRejectCall = () => {
-    if (!incomingCall || !authData?.user) return;
+    if (!incomingCall || !user) return;
     // Send CALL_END to the caller so their call screen closes
     sendCallSignal({
       type: 'CALL_END',
-      fromUserId: authData.user.id,
+      fromUserId: userId,
       toUserId: incomingCall.fromUserId,
       callId: incomingCall.callId,
     });

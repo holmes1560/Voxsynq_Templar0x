@@ -18,7 +18,7 @@ interface AuthContextData {
   loading: boolean;
   signIn(credentials: any): Promise<void>;
   signUp(signupResponse: any): Promise<void>;
-  signOut(): void;
+  signOut(): Promise<void>;
 }
 
 // Create the context with a default value that includes dummy functions
@@ -27,7 +27,7 @@ const AuthContext = createContext<AuthContextData>({
   loading: true,
   signIn: async () => {}, // Dummy function
   signUp: async () => {}, // Dummy function
-  signOut: () => {},      // Dummy function
+  signOut: async () => {},      // Dummy function
 });
 
 // Create the AuthProvider component that will wrap our app
@@ -116,11 +116,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // The function to handle signing out
   const signOut = async () => {
-    // Clear the auth state
-    setAuthData(null);
-    // Remove the token and user data from secure storage
-    await SecureStore.deleteItemAsync('authToken');
-    await SecureStore.deleteItemAsync('userData');
+    try {
+      // Clear the auth state first to prevent any new operations
+      setAuthData(null);
+      
+      // Remove the token and user data from secure storage
+      await SecureStore.deleteItemAsync('authToken');
+      await SecureStore.deleteItemAsync('userData');
+      
+      // Force a small delay to ensure all components have updated their state
+      await new Promise(resolve => setTimeout(resolve, 100));
+      
+    } catch (error) {
+      console.error('Error during sign out:', error);
+      // Even if there's an error, we should still clear the auth state
+      setAuthData(null);
+    }
   };
 
   return (
@@ -138,4 +149,18 @@ export function useAuth() {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
+}
+
+// Safe user access hook to prevent null reference errors
+export function useSafeUser() {
+  const { authData, loading } = useAuth();
+  
+  return {
+    user: authData?.user || null,
+    userId: authData?.user?.id || null,
+    username: authData?.user?.username || null,
+    email: authData?.user?.email || null,
+    isAuthenticated: !!authData?.user,
+    loading
+  };
 }

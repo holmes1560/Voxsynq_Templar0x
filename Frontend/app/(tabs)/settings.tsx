@@ -85,9 +85,14 @@ const SettingsScreen = () => {
   };
 
   // Handlers
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setLogoutModalVisible(false);
-    signOut();
+    try {
+      await signOut();
+    } catch (error) {
+      console.error('Error during logout:', error);
+      // Even if there's an error, we should still try to navigate away
+    }
   };
 
   const handleDeleteAccount = async () => {
@@ -97,7 +102,7 @@ const SettingsScreen = () => {
       await userService.deleteMe();
       Alert.alert('Account deleted');
       setDeleteModalVisible(false);
-      signOut();
+      await signOut();
     } catch (e: any) {
       setDeleteError(e.message || 'Failed to delete account');
     } finally {
