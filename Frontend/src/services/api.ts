@@ -101,16 +101,20 @@ export const messageService = {
 
 // File upload service
 export const fileService = {
-  upload: async (uri: string) => {
+  upload: async (uri: string, fileName?: string, fileType?: string) => {
     const token = await SecureStore.getItemAsync('authToken');
     const uriParts = uri.split('/');
-    const fileName = uriParts[uriParts.length - 1];
+    const defaultFileName = uriParts[uriParts.length - 1];
+    const finalFileName = fileName || defaultFileName;
+    const finalFileType = fileType || `image/${defaultFileName.split('.').pop()}`;
+    
     const formData = new FormData();
     formData.append('file', {
       uri,
-      name: fileName,
-      type: `image/${fileName.split('.').pop()}`,
+      name: finalFileName,
+      type: finalFileType,
     } as any);
+    
     const response = await fetch(`${API_BASE_URL}/files/upload`, {
       method: 'POST',
       body: formData,
@@ -118,10 +122,12 @@ export const fileService = {
         'Authorization': `Bearer ${token}`,
       },
     });
+    
     if (!response.ok) {
       const errorData = await response.json();
       throw new Error(errorData.message || 'File upload failed.');
     }
+    
     const responseData = await response.json();
     // Return the static file URL for direct access
     return `${API_BASE}/uploads/${responseData.fileName}`;

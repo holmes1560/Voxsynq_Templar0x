@@ -63,7 +63,7 @@ const GroupAvatar = ({ imageUrl }) => {
 };
 
 // Add ChatItem component for private chats
-const ChatItem = ({ item, authData, selectedChats, selectionMode, handleChatSelect, handleLongPress, updatePrivateUnreadCount, chatService, router, searchText }) => {
+const ChatItem = ({ item, authData, selectedChats, selectionMode, handleChatSelect, handleLongPress, updatePrivateUnreadCount, resetPrivateUnreadCount, chatService, router, searchText }) => {
   // Check if authData and user exist
   if (!authData?.user) return null;
   
@@ -95,6 +95,8 @@ const ChatItem = ({ item, authData, selectedChats, selectionMode, handleChatSele
         if (selectionMode) {
           handleChatSelect(item.id);
         } else {
+          // Immediately reset unread count in UI
+          resetPrivateUnreadCount(otherUser.id);
           // Mark private chat as read
           if (item.timestamp) {
             await chatService.markPrivateAsRead(otherUser.id, new Date(item.timestamp).getTime() + 1);
@@ -193,7 +195,9 @@ const ChatsListScreen = () => {
         const groupsWithLatest = await Promise.all(groupsData.map(async group => {
           try {
             const messages = await messageService.getGroupMessages(group.id);
-            const latest = messages.length > 0 ? messages[messages.length - 1] : null;
+            // Since getGroupMessages returns messages in descending order (newest first),
+            // the first message (index 0) is the latest
+            const latest = messages.length > 0 ? messages[0] : null;
             let unreadCount = 0;
             try {
               unreadCount = await chatService.getGroupUnreadCount(group.id);
@@ -242,6 +246,7 @@ const ChatsListScreen = () => {
       setGroups(prevGroups => prevGroups.map(g => g.id === groupId ? { ...g, unreadCount } : g));
     } catch {}
   };
+  
   // Helper to update unread count for a private chat
   const updatePrivateUnreadCount = async (otherUserId) => {
     if (!authData?.user) return; // Add null check
@@ -252,6 +257,20 @@ const ChatsListScreen = () => {
         return id === otherUserId ? { ...c, unreadCount } : c;
       }));
     } catch {}
+  };
+
+  // Helper to immediately reset unread count in UI for private chat
+  const resetPrivateUnreadCount = (otherUserId) => {
+    if (!authData?.user) return;
+    setConversations(prevConvos => prevConvos.map(c => {
+      const id = c.senderId === authData.user.id ? c.recipientId : c.senderId;
+      return id === otherUserId ? { ...c, unreadCount: 0 } : c;
+    }));
+  };
+
+  // Helper to immediately reset unread count in UI for group chat
+  const resetGroupUnreadCount = (groupId) => {
+    setGroups(prevGroups => prevGroups.map(g => g.id === groupId ? { ...g, unreadCount: 0 } : g));
   };
 
   // Handle new messages from WebSocket
@@ -266,13 +285,24 @@ const ChatsListScreen = () => {
       );
 
       if (existingConversationIndex !== -1) {
-        // Update existing conversation
+        // Update existing conversation with latest message content
         const updatedConversations = [...prevConversations];
-        updatedConversations[existingConversationIndex] = {
+        const updatedConversation = {
           ...updatedConversations[existingConversationIndex],
-          latestMessage: newMessage,
-          lastMessageTime: newMessage.timestamp,
+          content: newMessage.content,
+          imageUrl: newMessage.imageUrl,
+          audioUrl: newMessage.audioUrl,
+          timestamp: newMessage.timestamp,
+          // Update unread count if message is from other user
+          unreadCount: newMessage.senderId !== authData.user.id 
+            ? (updatedConversations[existingConversationIndex].unreadCount || 0) + 1
+            : updatedConversations[existingConversationIndex].unreadCount || 0
         };
+        
+        // Move updated conversation to top
+        updatedConversations.splice(existingConversationIndex, 1);
+        updatedConversations.unshift(updatedConversation);
+        
         return updatedConversations;
       } else {
         // Add new conversation
@@ -285,8 +315,10 @@ const ChatsListScreen = () => {
           recipientId: newMessage.recipientId,
           senderUsername: newMessage.senderUsername,
           recipientUsername: newMessage.recipientUsername,
-          latestMessage: newMessage,
-          lastMessageTime: newMessage.timestamp,
+          content: newMessage.content,
+          imageUrl: newMessage.imageUrl,
+          audioUrl: newMessage.audioUrl,
+          timestamp: newMessage.timestamp,
           unreadCount: newMessage.senderId !== authData.user.id ? 1 : 0,
         };
         
@@ -307,9 +339,9 @@ const ChatsListScreen = () => {
           const groupsWithLatest = await Promise.all(groupsFromApi.map(async group => {
             try {
               const messages = await messageService.getGroupMessages(group.id);
-              const latest = messages && messages.length > 0
-                ? messages.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))[0]
-                : null;
+              // Since getGroupMessages returns messages in descending order (newest first),
+              // the first message (index 0) is the latest
+              const latest = messages && messages.length > 0 ? messages[0] : null;
               let unreadCount = 0;
               try {
                 unreadCount = await chatService.getGroupUnreadCount(group.id);
@@ -325,6 +357,31 @@ const ChatsListScreen = () => {
         }
       };
       refreshGroups();
+      return;
+    }
+    
+    // Handle new group messages
+    if (groupUpdate.type === 'newMessage') {
+      setGroups(prevGroups => {
+        const groupIndex = prevGroups.findIndex(g => g.id === groupUpdate.groupId);
+        if (groupIndex !== -1) {
+          const updatedGroups = [...prevGroups];
+          const updatedGroup = {
+            ...updatedGroups[groupIndex],
+            latestMessage: groupUpdate.message,
+            unreadCount: groupUpdate.message.senderId !== authData?.user?.id 
+              ? (updatedGroups[groupIndex].unreadCount || 0) + 1
+              : updatedGroups[groupIndex].unreadCount || 0
+          };
+          
+          // Move updated group to top
+          updatedGroups.splice(groupIndex, 1);
+          updatedGroups.unshift(updatedGroup);
+          
+          return updatedGroups;
+        }
+        return prevGroups;
+      });
       return;
     }
     
@@ -471,6 +528,8 @@ const ChatsListScreen = () => {
             if (selectionMode) {
               handleChatSelect('group-' + item.id);
             } else {
+              // Immediately reset unread count in UI
+              resetGroupUnreadCount(item.id);
               // Mark group as read
               if (item.latestMessage) {
                 await chatService.markGroupAsRead(item.id, new Date(item.latestMessage.timestamp).getTime() + 1);
@@ -555,6 +614,8 @@ const ChatsListScreen = () => {
           if (selectionMode) {
             handleChatSelect(item.id);
           } else {
+            // Immediately reset unread count in UI
+            resetPrivateUnreadCount(otherUser.id);
             // Mark private chat as read
             if (item.timestamp && !isNaN(new Date(item.timestamp).getTime())) {
               await chatService.markPrivateAsRead(otherUser.id, new Date(item.timestamp).getTime() + 1);
@@ -693,6 +754,7 @@ const ChatsListScreen = () => {
                 handleChatSelect={handleChatSelect}
                 handleLongPress={handleLongPress}
                 updatePrivateUnreadCount={updatePrivateUnreadCount}
+                resetPrivateUnreadCount={resetPrivateUnreadCount}
                 chatService={chatService}
                 router={router}
                 searchText={searchText}

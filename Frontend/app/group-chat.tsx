@@ -14,6 +14,8 @@ import Animated, { Easing, runOnJS, useAnimatedGestureHandler, useAnimatedStyle,
 import AudioRecorderBar from '../src/components/audio/AudioRecorderBar';
 import CustomModal from '../src/components/CustomModal';
 import ImageMessageBubble from '../src/components/ImageMessageBubble';
+import FileSelectionModal from '../src/components/FileSelectionModal';
+import FileMessageBubble from '../src/components/FileMessageBubble';
 
 const SWIPE_THRESHOLD = 60;
 const ICON_SIZE = 24;
@@ -108,6 +110,7 @@ const GroupChatScreen = () => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [sound, setSound] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [showFileSelection, setShowFileSelection] = useState(false);
   const flatListRef = useRef(null);
   // Add state for playback progress
   const [playingAudioUrl, setPlayingAudioUrl] = useState(null);
@@ -326,8 +329,8 @@ const GroupChatScreen = () => {
   };
 
   // Send image (refactored to use modal)
-  const handleImageSend = () => {
-    setPhotoPickerVisible(true);
+  const handleFileSelection = () => {
+    setShowFileSelection(true);
   };
 
   const handleTakePhoto = async () => {
@@ -365,40 +368,48 @@ const GroupChatScreen = () => {
     setPhotoPickerVisible(false);
   };
 
-  const handleChooseFromGallery = async () => {
+  const handleImageUpload = async (selectedImageUri: string) => {
     if (!authData?.user) return;
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Permission Denied', 'Camera roll permissions needed!');
-      setPhotoPickerVisible(false);
-      return;
+    setIsUploading(true);
+    try {
+      const imageUrl = await fileService.upload(selectedImageUri);
+      await messageService.sendGroupMessage(Number(groupId), {
+        senderId: authData.user.id,
+        senderUsername: authData.user.username,
+        imageUrl,
+        replyToMessageId: replyState?.id,
+        replyToMessageContent: replyState?.content,
+        replyToMessageSender: replyState?.senderUsername,
+      });
+      setReplyState(null); // Clear reply state after sending
+    } catch (e) {
+      Alert.alert('Error', 'Failed to send image.');
+    } finally {
+      setIsUploading(false);
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.7,
-    });
-    if (!result.canceled && result.assets[0]) {
-      setIsUploading(true);
-      try {
-        const imageUrl = await fileService.upload(result.assets[0].uri);
-        await messageService.sendGroupMessage(Number(groupId), {
-          senderId: authData.user.id,
-          senderUsername: authData.user.username,
-          imageUrl,
-          replyToMessageId: replyState?.id,
-          replyToMessageContent: replyState?.content,
-          replyToMessageSender: replyState?.senderUsername,
-        });
-        setReplyState(null); // Clear reply state after sending
-      } catch (e) {
-        Alert.alert('Error', 'Failed to send image.');
-      } finally {
-        setIsUploading(false);
-      }
+  };
+
+  const handleFileUpload = async (fileUri: string, fileName: string, fileType: string) => {
+    if (!authData?.user) return;
+    setIsUploading(true);
+    try {
+      const fileUrl = await fileService.upload(fileUri, fileName, fileType);
+      await messageService.sendGroupMessage(Number(groupId), {
+        senderId: authData.user.id,
+        senderUsername: authData.user.username,
+        fileUrl,
+        fileName,
+        fileType,
+        replyToMessageId: replyState?.id,
+        replyToMessageContent: replyState?.content,
+        replyToMessageSender: replyState?.senderUsername,
+      });
+      setReplyState(null); // Clear reply state after sending
+    } catch (e) {
+      Alert.alert('Error', 'Failed to send file.');
+    } finally {
+      setIsUploading(false);
     }
-    setPhotoPickerVisible(false);
   };
 
   // Audio recording logic
@@ -604,7 +615,16 @@ const GroupChatScreen = () => {
                   onLongPress={() => handleLongPress(item)}
                 />
               )}
-              {item.audioUrl ? (
+              {item.fileUrl && (
+                <FileMessageBubble
+                  fileName={item.fileName || 'Document'}
+                  fileUrl={item.fileUrl}
+                  fileType={item.fileType || 'application/octet-stream'}
+                  fileSize={item.fileSize}
+                  onLongPress={() => handleLongPress(item)}
+                />
+              )}
+              {!item.imageUrl && !item.fileUrl && item.audioUrl ? (
                 <View style={{ width: 180 }}>
                   <Pressable
                     onPress={() => (isThisPlaying ? pauseAudio() : playAudio(item.audioUrl))}
@@ -619,9 +639,9 @@ const GroupChatScreen = () => {
                     <Text style={{ position: 'absolute', top: -18, right: 0, fontSize: 12, color: '#007AFF', fontWeight: 'bold' }}>{audioDurationSec}s</Text>
                   )}
                 </View>
-              ) : (
+              ) : item.content ? (
                 <Text style={styles.messageText}>{item.content}</Text>
-              )}
+              ) : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', marginTop: 4 }}>
                 <Text style={styles.timestamp}>{new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Text>
                 {item.senderId === userId && readReceiptIcon}
@@ -751,7 +771,7 @@ const GroupChatScreen = () => {
         ) : (
           <View style={styles.inputContainer}>
             <Pressable onPress={handleAudioRecord} style={styles.inputIcon}><Ionicons name="mic" size={24} color="#007AFF" /></Pressable>
-            <Pressable onPress={handleImageSend} style={styles.inputIcon}><MaterialIcons name="photo-camera" size={24} color="#007AFF" /></Pressable>
+                            <Pressable onPress={handleFileSelection} style={styles.inputIcon}><MaterialIcons name="photo-camera" size={24} color="#007AFF" /></Pressable>
             <TextInput
               ref={textInputRef}
               style={styles.input}
@@ -852,6 +872,14 @@ const GroupChatScreen = () => {
             color: '#FF3B30',
           },
         ]}
+      />
+
+      {/* File Selection Modal */}
+      <FileSelectionModal
+        visible={showFileSelection}
+        onClose={() => setShowFileSelection(false)}
+        onImageSelected={handleImageUpload}
+        onFileSelected={handleFileUpload}
       />
     </SafeAreaView>
   );

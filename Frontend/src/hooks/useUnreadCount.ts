@@ -72,7 +72,9 @@ export const useUnreadCount = () => {
   const onMessageReceived = (newMessage: any) => {
     // Only update if the message is not from the current user
     if (newMessage.senderId !== authData?.user?.id) {
-      // Refresh unread count when new messages arrive (as an update, not initial load)
+      // Immediately increment the unread count for better UX
+      setTotalUnreadCount(prev => prev + 1);
+      // Then refresh the actual count from server
       fetchUnreadCount(true);
     }
   };

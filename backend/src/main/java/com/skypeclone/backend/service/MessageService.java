@@ -52,6 +52,12 @@ public class MessageService {
         message.setTimestamp(Instant.now());
         message.setAudioDurationMillis(messageDto.getAudioDurationMillis());
         
+        // Set file fields
+        message.setFileUrl(messageDto.getFileUrl());
+        message.setFileName(messageDto.getFileName());
+        message.setFileType(messageDto.getFileType());
+        message.setFileSize(messageDto.getFileSize());
+        
         // Handle reply fields
         if (messageDto.getReplyToMessageId() != null) {
             Message replyToMessage = messageRepository.findById(messageDto.getReplyToMessageId())
@@ -109,6 +115,12 @@ public class MessageService {
         dto.setTimestamp(message.getTimestamp());
         dto.setAudioDurationMillis(message.getAudioDurationMillis());
         
+        // Set file fields
+        dto.setFileUrl(message.getFileUrl());
+        dto.setFileName(message.getFileName());
+        dto.setFileType(message.getFileType());
+        dto.setFileSize(message.getFileSize());
+        
         // Set reply fields
         if (message.getReplyTo() != null) {
             dto.setReplyToMessageId(message.getReplyTo().getId());
@@ -150,6 +162,12 @@ public class MessageService {
         message.setAudioUrl(messageDto.getAudioUrl());
         message.setTimestamp(java.time.Instant.now());
         message.setAudioDurationMillis(messageDto.getAudioDurationMillis());
+        
+        // Set file fields
+        message.setFileUrl(messageDto.getFileUrl());
+        message.setFileName(messageDto.getFileName());
+        message.setFileType(messageDto.getFileType());
+        message.setFileSize(messageDto.getFileSize());
         
         // Handle reply fields
         if (messageDto.getReplyToMessageId() != null) {

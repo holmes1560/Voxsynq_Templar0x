@@ -69,6 +69,18 @@ public class Message {
     @Column(name = "audio_duration_millis", nullable = true)
     private Long audioDurationMillis;
 
+    @Column(name = "file_url", columnDefinition = "TEXT", nullable = true)
+    private String fileUrl;
+
+    @Column(name = "file_name", nullable = true)
+    private String fileName;
+
+    @Column(name = "file_type", nullable = true)
+    private String fileType;
+
+    @Column(name = "file_size", nullable = true)
+    private Long fileSize;
+
     @Column(nullable = false)
     private Instant timestamp;
 

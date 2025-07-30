@@ -16,6 +16,13 @@ public class MessageDto {
     private String audioUrl;
     private Instant timestamp;
     private Long audioDurationMillis;
+    
+    // File fields
+    private String fileUrl;
+    private String fileName;
+    private String fileType;
+    private Long fileSize;
+    
     private Long groupId;
     private String senderProfilePictureUrl;
     private String recipientProfilePictureUrl;

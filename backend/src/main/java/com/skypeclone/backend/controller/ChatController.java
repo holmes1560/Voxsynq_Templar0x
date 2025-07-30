@@ -1,16 +1,19 @@
 package com.skypeclone.backend.controller;
 
-import com.skypeclone.backend.dto.MessageDto;
-import com.skypeclone.backend.model.Message;
-import com.skypeclone.backend.service.MessageService;
-import com.skypeclone.backend.service.GroupService;
+import java.util.List;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
-import org.springframework.messaging.handler.annotation.MessageMapping;
+
+import com.skypeclone.backend.dto.MessageDto;
+import com.skypeclone.backend.model.Message;
+import com.skypeclone.backend.service.GroupService;
+import com.skypeclone.backend.service.MessageService;
 
 @Controller
 public class ChatController {
@@ -56,23 +59,32 @@ public class ChatController {
     }
 
     /**
-     * Handle group chat messages.
-     * Sends the message to all group members.
+     * Handle group messages via WebSocket.
      */
     @MessageMapping("/chat.groupMessage")
     public void processGroupMessage(@Payload MessageDto messageDto) {
-        logger.info("[BACKEND] Received group message: sender={}, groupId={}", messageDto.getSenderUsername(), messageDto.getGroupId());
+        logger.info("[BACKEND] Received group message DTO: sender={}, groupId={}", messageDto.getSenderUsername(), messageDto.getGroupId());
 
-        // 1. Save the message to the database
+        // 1. Save the group message to the database
         MessageDto savedMessageDto = messageService.saveGroupMessage(messageDto.getGroupId(), messageDto);
 
-        // 2. Get all group members and send the message to each one
-        if (savedMessageDto.getGroupId() != null) {
-            groupService.getGroupMembers(savedMessageDto.getGroupId()).forEach(member -> {
-                String memberDestination = "/topic/messages." + member.getUsername();
-                logger.info("[BACKEND] Sending group message to member: {} at: {}", member.getUsername(), memberDestination);
-                messagingTemplate.convertAndSend(memberDestination, savedMessageDto);
-            });
+        // 2. Send the message to all group members via their individual topics
+        List<com.skypeclone.backend.dto.UserDto> groupMembers = groupService.getGroupMembers(messageDto.getGroupId());
+        
+        for (com.skypeclone.backend.dto.UserDto member : groupMembers) {
+            String destination = "/topic/messages." + member.getUsername();
+            logger.info("[BACKEND] Sending group message to member: {} at: {}", member.getUsername(), destination);
+            messagingTemplate.convertAndSend(destination, savedMessageDto);
+        }
+
+        // 3. Also send group update notification to all members
+        for (com.skypeclone.backend.dto.UserDto member : groupMembers) {
+            String groupUpdateDestination = "/topic/group." + member.getUsername();
+            java.util.Map<String, Object> groupUpdate = new java.util.HashMap<>();
+            groupUpdate.put("type", "newMessage");
+            groupUpdate.put("groupId", messageDto.getGroupId());
+            groupUpdate.put("message", savedMessageDto);
+            messagingTemplate.convertAndSend(groupUpdateDestination, groupUpdate);
         }
     }
 }

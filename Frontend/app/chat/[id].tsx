@@ -35,6 +35,8 @@ import { PanGestureHandler } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedGestureHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import CustomModal from '../../src/components/CustomModal';
 import ImageMessageBubble from '../../src/components/ImageMessageBubble';
+import FileSelectionModal from '../../src/components/FileSelectionModal';
+import FileMessageBubble from '../../src/components/FileMessageBubble';
 
 type ChatMessage = any;
 
@@ -141,6 +143,7 @@ const ChatDetailScreen = () => {
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [inputText, setInputText] = useState("");
   const [isUploading, setIsUploading] = useState(false);
+  const [showFileSelection, setShowFileSelection] = useState(false);
 
   // Audio player state
   const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
@@ -627,17 +630,8 @@ const ChatDetailScreen = () => {
   };
 
   const handleVoiceNote = () => Alert.alert("Feature Coming Soon", "Voice messaging is under development.");
-  const handleImageSelection = () => {
-    showActionSheetWithOptions({
-      options: ['Take Photo', 'Choose from Gallery', 'Cancel'],
-      cancelButtonIndex: 2,
-    }, (buttonIndex) => {
-      if (buttonIndex === 0) {
-        handleTakePhoto();
-      } else if (buttonIndex === 1) {
-        handleChooseFromGallery();
-      }
-    });
+  const handleFileSelection = () => {
+    setShowFileSelection(true);
   };
 
   const handleTakePhoto = async () => {
@@ -701,6 +695,37 @@ const ChatDetailScreen = () => {
       setIsUploading(false);
     }
   };
+
+  const handleFileUpload = async (fileUri: string, fileName: string, fileType: string) => {
+    const optimisticMessage = {
+      id: `temp-file-${Date.now()}`,
+      fileUrl: fileUri,
+      fileName: fileName,
+      fileType: fileType,
+      content: null,
+      senderId: Number(authData?.user?.id),
+      timestamp: new Date().toISOString(),
+    };
+    setMessages(prev => [optimisticMessage, ...prev]);
+    setIsUploading(true);
+    try {
+      const uploadedUrl = await fileService.upload(fileUri, fileName, fileType);
+      sendMessage({
+        content: null,
+        fileUrl: uploadedUrl,
+        fileName: fileName,
+        fileType: fileType,
+        audioUrl: null,
+        recipientId: contactId,
+        recipientUsername: contactName,
+      });
+    } catch (error: any) {
+      Alert.alert('Upload Failed', error.message);
+      setMessages(prev => prev.filter(msg => msg.id !== optimisticMessage.id));
+    } finally {
+      setIsUploading(false);
+    }
+  };
   const renderMessage = ({ item: message }: { item: ChatMessage }) => {
     if (!authData?.user) return null;
     const isMyMessage = message.senderId === Number(authData.user.id);
@@ -734,6 +759,22 @@ const ChatDetailScreen = () => {
               imageUrl={message.imageUrl}
               onLongPress={() => handleMessageLongPress(message)}
             />
+          ) : message.fileUrl ? (
+            <>
+              <FileMessageBubble
+                fileName={message.fileName || 'Document'}
+                fileUrl={message.fileUrl}
+                fileType={message.fileType || 'application/octet-stream'}
+                fileSize={message.fileSize}
+                onLongPress={() => handleMessageLongPress(message)}
+              />
+              <View style={styles.messageTimeContainer}>
+                <Text style={[styles.messageTime, !isMyMessage && { color: '#888' }]}> 
+                  {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})}
+                </Text>
+                {isMyMessage && readReceiptIcon}
+              </View>
+            </>
           ) : isAudio ? (
             <View style={{ width: 180, paddingTop: 18, justifyContent: 'center' }}>
               <Text style={{
@@ -779,10 +820,10 @@ const ChatDetailScreen = () => {
                 {isMyMessage && readReceiptIcon}
               </View>
             </View>
-          ) : (
+          ) : message.content ? (
             <Text style={ isMyMessage ? styles.myMessageText : styles.otherMessageText }>{message.content}</Text>
-          )}
-          {!isAudio && (
+          ) : null}
+          {!isAudio && !message.fileUrl && (
             <View style={styles.messageTimeContainer}>
               <Text style={[styles.messageTime, !isMyMessage && { color: '#888' }]}> 
                 {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit'})}
@@ -962,7 +1003,7 @@ const ChatDetailScreen = () => {
                 >
                   <Ionicons name="mic" size={24} color="#007AFF" />
                 </Pressable>
-                <Pressable style={styles.inputIcon} onPress={handleImageSelection}>
+                <Pressable style={styles.inputIcon} onPress={handleFileSelection}>
                   <Ionicons name="camera" size={24} color="#007AFF" />
                 </Pressable>
                 <TextInput
@@ -1072,6 +1113,14 @@ const ChatDetailScreen = () => {
             color: '#FF3B30',
           },
         ]}
+      />
+
+      {/* File Selection Modal */}
+      <FileSelectionModal
+        visible={showFileSelection}
+        onClose={() => setShowFileSelection(false)}
+        onImageSelected={handleImageUpload}
+        onFileSelected={handleFileUpload}
       />
     </>
   );
