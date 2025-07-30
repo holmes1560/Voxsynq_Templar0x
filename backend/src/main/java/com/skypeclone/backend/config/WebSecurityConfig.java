@@ -1,8 +1,5 @@
 package com.skypeclone.backend.config;
 
-import com.skypeclone.backend.security.jwt.AuthEntryPointJwt;
-import com.skypeclone.backend.security.jwt.AuthTokenFilter;
-import com.skypeclone.backend.security.services.UserDetailsServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,6 +17,10 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
+
+import com.skypeclone.backend.security.jwt.AuthEntryPointJwt;
+import com.skypeclone.backend.security.jwt.AuthTokenFilter;
+import com.skypeclone.backend.security.services.UserDetailsServiceImpl;
 
 @Configuration
 @EnableMethodSecurity
@@ -80,7 +81,7 @@ public class WebSecurityConfig {
                 .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**", "/ws/**", "/uploads/**").permitAll()
+                        .requestMatchers("/api/auth/**", "/ws/**", "/uploads/**", "/api/files/download/**").permitAll()
                         .requestMatchers("/api/users/check-username").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll()

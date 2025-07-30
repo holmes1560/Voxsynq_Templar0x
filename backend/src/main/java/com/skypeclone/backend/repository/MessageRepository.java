@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import com.skypeclone.backend.model.Group;
 import com.skypeclone.backend.model.Message;
+import com.skypeclone.backend.model.User;
 
 @Repository
 public interface MessageRepository extends JpaRepository<Message, Long> {
@@ -48,4 +49,9 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
     long countByUsersAndTimestampGreaterThan(@Param("user1") com.skypeclone.backend.model.User user1, @Param("user2") com.skypeclone.backend.model.User user2, @Param("timestamp") java.time.Instant timestamp, @Param("user1") com.skypeclone.backend.model.User sender);
 
     List<Message> findAllByIdIn(List<Long> ids);
+
+    // Delete methods for cascade deletion
+    void deleteBySender(User sender);
+    
+    void deleteByRecipient(User recipient);
 }

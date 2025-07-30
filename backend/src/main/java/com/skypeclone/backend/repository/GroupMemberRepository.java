@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.skypeclone.backend.model.GroupMember;
+import com.skypeclone.backend.model.User;
 
 @Repository
 public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> {
@@ -25,4 +26,9 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
     void deleteByGroupIdAndUserId(@Param("groupId") Long groupId, @Param("userId") Long userId);
 
     List<GroupMember> findAllByGroupId(Long groupId);
+
+    // Delete method for cascade deletion
+    @Modifying
+    @Transactional
+    void deleteByUser(User user);
 } 
