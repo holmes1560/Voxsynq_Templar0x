@@ -38,6 +38,8 @@ interface CallSignalContextType {
   toggleCamera: () => void;
   toggleSpeaker: () => void;
   isConnected: boolean;
+  incomingCall: CallSignal | null;
+  setIncomingCall: React.Dispatch<React.SetStateAction<CallSignal | null>>;
 }
 
 const CallSignalContext = createContext<CallSignalContextType | undefined>(undefined);
@@ -53,6 +55,7 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     isCameraOn: true,
     isSpeakerOn: false,
   });
+  const [incomingCall, setIncomingCall] = useState<CallSignal | null>(null);
 
   const pendingSignals = useRef<CallSignal[]>([]);
   const reconnectTimeout = useRef<NodeJS.Timeout | null>(null);
@@ -64,8 +67,9 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       case 'CALL_OFFER':
         // Handle incoming call offer
         if (message.toUserId === userId) {
-          // Show incoming call UI
+          // Show incoming call UI by setting the incoming call state
           console.log('[CallSignal] Incoming call from:', message.fromUserName);
+          setIncomingCall(message);
         }
         break;
 
@@ -94,6 +98,8 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           }
           endCall();
         }
+        // Clear incoming call if it exists
+        setIncomingCall(null);
         break;
 
       case 'CALL_ICE':
@@ -256,6 +262,8 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     toggleCamera,
     toggleSpeaker,
     isConnected,
+    incomingCall,
+    setIncomingCall,
   };
 
   return (
