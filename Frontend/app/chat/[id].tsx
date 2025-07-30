@@ -33,8 +33,8 @@ import {
 import { PanGestureHandler } from 'react-native-gesture-handler';
 
 import Animated, { Easing, runOnJS, useAnimatedGestureHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import CustomModal from '../../src/components/CustomModal';
 import CustomFileSelectionModal from '../../src/components/CustomFileSelectionModal';
+import CustomModal from '../../src/components/CustomModal';
 import FileMessageBubble from '../../src/components/FileMessageBubble';
 import ImageMessageBubble from '../../src/components/ImageMessageBubble';
 

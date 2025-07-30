@@ -26,12 +26,17 @@ class WebSocketManager {
   }
 
   async connect(token?: string | null): Promise<void> {
-    if (this.isConnecting || this.client?.connected) return;
+    if (this.isConnecting || this.client?.connected) {
+      console.log('[WebSocket] Already connecting or connected, skipping');
+      return;
+    }
 
     this.isConnecting = true;
+    console.log('[WebSocket] Starting connection process');
     
     try {
       const socketUrl = token ? `${WEBSOCKET_URL}?token=${token}` : WEBSOCKET_URL;
+      console.log('[WebSocket] Connecting to:', socketUrl);
       
       this.client = new Client({
         brokerURL: WEBSOCKET_URL,
@@ -47,8 +52,10 @@ class WebSocketManager {
         this.reconnectAttempts = 0;
         this.isConnecting = false;
         
-        // Resubscribe to all topics
+        // Resubscribe to all topics after connection is established
+        console.log('[WebSocket] Resubscribing to topics:', this.subscriptions.size);
         this.subscriptions.forEach((callback, topic) => {
+          console.log('[WebSocket] Resubscribing to topic:', topic);
           this.subscribe(topic, callback);
         });
       };
@@ -69,6 +76,7 @@ class WebSocketManager {
         this.handleReconnect();
       };
 
+      console.log('[WebSocket] Activating client');
       await this.client.activate();
     } catch (error) {
       console.error('[WebSocket] Connection failed:', error);
@@ -102,6 +110,7 @@ class WebSocketManager {
       const subscription = this.client.subscribe(topic, (message) => {
         try {
           const body = JSON.parse(message.body);
+          console.log(`[WebSocket] Received message on ${topic}:`, body);
           callback(body);
         } catch (error) {
           console.error('[WebSocket] Failed to parse message:', error);
@@ -229,7 +238,10 @@ export const useCallWebSocket = (userId: number, onCallMessage: (message: any) =
   const manager = useRef(WebSocketManager.getInstance());
 
   useEffect(() => {
+    console.log('[useCallWebSocket] Effect triggered - userId:', userId, 'authData.user.id:', authData?.user?.id);
+    
     if (!userId || !authData?.user?.id) {
+      console.log('[useCallWebSocket] Missing userId or authData, disconnecting');
       // Disconnect if we don't have valid auth data
       if (isConnected) {
         setIsConnected(false);
@@ -240,18 +252,38 @@ export const useCallWebSocket = (userId: number, onCallMessage: (message: any) =
 
     const connectAndSubscribe = async () => {
       try {
+        console.log('[useCallWebSocket] Attempting to connect with userId:', userId);
         const token = await SecureStore.getItemAsync('authToken');
         if (!token) {
           console.warn('[useCallWebSocket] No token available, skipping connection');
           return;
         }
         
+        console.log('[useCallWebSocket] Token found, connecting to WebSocket');
         await manager.current.connect(token);
         
-        const topic = `/topic/call/${userId}`;
-        manager.current.subscribe(topic, onCallMessage);
+        // Wait a bit for the connection to be fully established
+        setTimeout(() => {
+          if (manager.current.isConnected()) {
+            const topic = `/topic/call/${userId}`;
+            console.log('[useCallWebSocket] Subscribing to topic:', topic);
+            manager.current.subscribe(topic, onCallMessage);
+            console.log('[useCallWebSocket] Successfully connected and subscribed');
+            setIsConnected(true);
+          } else {
+            console.warn('[useCallWebSocket] WebSocket not connected, retrying subscription later');
+            // Retry subscription after a delay
+            setTimeout(() => {
+              if (manager.current.isConnected()) {
+                const topic = `/topic/call/${userId}`;
+                console.log('[useCallWebSocket] Retrying subscription to topic:', topic);
+                manager.current.subscribe(topic, onCallMessage);
+                setIsConnected(true);
+              }
+            }, 1000);
+          }
+        }, 500);
         
-        setIsConnected(true);
       } catch (error) {
         console.error('[useCallWebSocket] Connection failed:', error);
         setIsConnected(false);
@@ -262,10 +294,11 @@ export const useCallWebSocket = (userId: number, onCallMessage: (message: any) =
 
     return () => {
       if (userId) {
+        console.log('[useCallWebSocket] Cleaning up subscription for userId:', userId);
         manager.current.unsubscribe(`/topic/call/${userId}`);
       }
     };
-  }, [userId, authData?.user?.id, onCallMessage, isConnected]);
+  }, [userId, authData?.user?.id, onCallMessage]);
 
   // Cleanup effect when auth data becomes null
   useEffect(() => {
@@ -281,6 +314,7 @@ export const useCallWebSocket = (userId: number, onCallMessage: (message: any) =
       console.warn('[useCallWebSocket] Cannot send signal: no auth data');
       return;
     }
+    console.log('[useCallWebSocket] Sending signal:', signal);
     manager.current.sendMessage('/app/call.signal', signal);
   }, [authData?.user]);
 

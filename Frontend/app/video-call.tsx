@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
-import { SafeAreaView, View, Text, TextInput, Pressable, StyleSheet, StatusBar, Alert, KeyboardAvoidingView, Platform, ScrollView, Modal as RNModal, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Picker } from '@react-native-picker/picker';
+import React, { useState } from 'react';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, Modal as RNModal, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 
 const countryOptions = [
   { name: 'Ghana', code: '+233' },

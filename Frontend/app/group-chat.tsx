@@ -12,8 +12,8 @@ import { Alert, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressabl
 import { PanGestureHandler } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedGestureHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import AudioRecorderBar from '../src/components/audio/AudioRecorderBar';
-import CustomModal from '../src/components/CustomModal';
 import CustomFileSelectionModal from '../src/components/CustomFileSelectionModal';
+import CustomModal from '../src/components/CustomModal';
 import FileMessageBubble from '../src/components/FileMessageBubble';
 import ImageMessageBubble from '../src/components/ImageMessageBubble';
 

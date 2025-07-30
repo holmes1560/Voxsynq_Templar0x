@@ -30,7 +30,30 @@ const InitialLayout = () => {
   const [switchToVideo, setSwitchToVideo] = React.useState(null);
   
   // Use the CallSignalContext for incoming calls
-  const { sendCallSignal, incomingCall, setIncomingCall } = useCallSignal();
+  const { sendCallSignal, incomingCall, setIncomingCall, callState, clearNavigationFlags } = useCallSignal();
+
+  // Handle navigation when caller receives CALL_ANSWER
+  useEffect(() => {
+    if (callState.shouldNavigateToCall && callState.callAnswerMessage) {
+      const message = callState.callAnswerMessage;
+      const callType = message.callType || 'VOICE';
+      
+      router.replace({
+        pathname: callType === 'VIDEO' ? '/video-call-background' : '/call-background',
+        params: {
+          name: message.fromUserName || 'Callee',
+          avatar: '',
+          callId: message.callId,
+          toUserId: message.fromUserId,
+          callStarted: true,
+          callStartTime: message.callStartTime || Date.now(),
+        },
+      });
+      
+      // Clear the navigation flags after navigation
+      clearNavigationFlags();
+    }
+  }, [callState.shouldNavigateToCall, callState.callAnswerMessage, router, clearNavigationFlags]);
 
   const handleAcceptCall = () => {
     if (!incomingCall || !user) return;
@@ -56,6 +79,9 @@ const InitialLayout = () => {
         callStartTime,
       },
     });
+    
+    // Clear any navigation flags
+    clearNavigationFlags();
   };
   
   const handleRejectCall = () => {
@@ -68,6 +94,9 @@ const InitialLayout = () => {
       callId: incomingCall.callId,
     });
     setIncomingCall(null);
+    
+    // Clear any navigation flags
+    clearNavigationFlags();
   };
 
   useEffect(() => {

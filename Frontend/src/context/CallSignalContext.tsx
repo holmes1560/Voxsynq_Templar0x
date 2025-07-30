@@ -27,6 +27,8 @@ export interface CallState {
   isMuted: boolean;
   isCameraOn: boolean;
   isSpeakerOn: boolean;
+  shouldNavigateToCall?: boolean;
+  callAnswerMessage?: CallSignal;
 }
 
 interface CallSignalContextType {
@@ -40,6 +42,7 @@ interface CallSignalContextType {
   isConnected: boolean;
   incomingCall: CallSignal | null;
   setIncomingCall: React.Dispatch<React.SetStateAction<CallSignal | null>>;
+  clearNavigationFlags: () => void;
 }
 
 const CallSignalContext = createContext<CallSignalContextType | undefined>(undefined);
@@ -59,6 +62,11 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const pendingSignals = useRef<CallSignal[]>([]);
   const reconnectTimeout = useRef<NodeJS.Timeout | null>(null);
+
+  // Add debugging for userId
+  React.useEffect(() => {
+    console.log('[CallSignal] UserId changed:', userId);
+  }, [userId]);
 
   const handleCallMessage = useCallback((message: CallSignal) => {
     console.log('[CallSignal] Received message:', message);
@@ -80,6 +88,19 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             ...prev,
             isConnected: true,
             callStartTime: message.callStartTime,
+          }));
+        } else {
+          // This is for the caller receiving the answer
+          // The caller should navigate to the call screen with synchronized start time
+          console.log('[CallSignal] Call answered, navigating to call screen');
+          // We'll use a callback to navigate from the layout
+          // For now, we'll set a flag that the layout can check
+          setCallState(prev => ({
+            ...prev,
+            isConnected: true,
+            callStartTime: message.callStartTime,
+            shouldNavigateToCall: true,
+            callAnswerMessage: message,
           }));
         }
         break;
@@ -122,10 +143,16 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, [userId, callState.callId]);
 
+  // Only connect to WebSocket if we have a valid userId
   const { sendCallSignal: sendSignal, isConnected } = useCallWebSocket(
-    userId || 0,
+    userId && userId > 0 ? userId : 0,
     handleCallMessage
   );
+
+  // Add debugging for WebSocket connection
+  React.useEffect(() => {
+    console.log('[CallSignal] WebSocket connection status:', isConnected, 'userId:', userId);
+  }, [isConnected, userId]);
 
   const sendCallSignal = useCallback((signal: CallSignal) => {
     if (!isConnected) {
@@ -182,6 +209,14 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setCallState(prev => ({
       ...prev,
       isSpeakerOn: !prev.isSpeakerOn,
+    }));
+  }, []);
+
+  const clearNavigationFlags = useCallback(() => {
+    setCallState(prev => ({
+      ...prev,
+      shouldNavigateToCall: false,
+      callAnswerMessage: undefined,
     }));
   }, []);
 
@@ -264,6 +299,7 @@ export const CallSignalProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     isConnected,
     incomingCall,
     setIncomingCall,
+    clearNavigationFlags,
   };
 
   return (

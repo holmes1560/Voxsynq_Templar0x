@@ -44,7 +44,7 @@ const InfoItem = ({ icon, label, value, placeholder = "Not set" }: {
 const ContactInfoScreen = () => {
   const router = useRouter();
   const { authData } = useAuth();
-  const { sendCallSignal } = useCallSignal();
+  const { sendCallSignal, setCallState } = useCallSignal();
   const params = useLocalSearchParams();
 
   const { contactId, contactName, contactEmail, profilePictureUrl: paramProfilePictureUrl, createdAt } = params as {
@@ -131,6 +131,21 @@ const ContactInfoScreen = () => {
     
     try {
       const startedCall = await callService.startCall(authData.user.id, parseInt(contactId), 'VOICE');
+      
+      // Set up call state for the caller
+      setCallState({
+        isInCall: true,
+        isCaller: true,
+        callId: startedCall.id,
+        callType: 'VOICE',
+        remoteUserId: parseInt(contactId),
+        remoteUserName: getDisplayName(),
+        isConnected: false,
+        isMuted: false,
+        isCameraOn: true,
+        isSpeakerOn: false,
+      });
+      
       sendCallSignal({
         type: 'CALL_OFFER',
         fromUserId: authData.user.id,
@@ -138,15 +153,8 @@ const ContactInfoScreen = () => {
         callId: startedCall.id,
         fromUserName: authData.user.username,
       });
-      router.push({
-        pathname: '/call-background',
-        params: {
-          name: getDisplayName(),
-          avatar: '',
-          callId: startedCall.id.toString(),
-          toUserId: contactId,
-        } as any,
-      });
+      
+      // Don't navigate immediately - wait for CALL_ANSWER
     } catch (e) {
       alert('Failed to start call');
     }
@@ -157,6 +165,21 @@ const ContactInfoScreen = () => {
     
     try {
       const startedCall = await callService.startCall(authData.user.id, parseInt(contactId), 'VIDEO');
+      
+      // Set up call state for the caller
+      setCallState({
+        isInCall: true,
+        isCaller: true,
+        callId: startedCall.id,
+        callType: 'VIDEO',
+        remoteUserId: parseInt(contactId),
+        remoteUserName: getDisplayName(),
+        isConnected: false,
+        isMuted: false,
+        isCameraOn: true,
+        isSpeakerOn: false,
+      });
+      
       sendCallSignal({
         type: 'CALL_OFFER',
         fromUserId: authData.user.id,
@@ -165,15 +188,8 @@ const ContactInfoScreen = () => {
         fromUserName: authData.user.username,
         callType: 'VIDEO',
       });
-      router.push({
-        pathname: '/video-call-background',
-        params: {
-          name: getDisplayName(),
-          avatar: '',
-          callId: startedCall.id.toString(),
-          toUserId: contactId,
-        } as any,
-      });
+      
+      // Don't navigate immediately - wait for CALL_ANSWER
     } catch (e) {
       alert('Failed to start video call');
     }

@@ -27,8 +27,13 @@ public class CallWebSocketController {
     @MessageMapping("/call.signal")
     public void handleCallSignal(@Payload CallSignalMessage message, Principal principal) {
         logger.info("Received call signal: {} from {} to {}", message.getType(), message.getFromUserId(), message.getToUserId());
+        
+        // Log the full message for debugging
+        logger.info("Full call signal message: {}", message);
+        
         // Forward the message to the recipient's topic
         String destination = "/topic/call/" + message.getToUserId();
+        logger.info("Forwarding call signal to destination: {}", destination);
         messagingTemplate.convertAndSend(destination, message);
 
         // Handle call state transitions
