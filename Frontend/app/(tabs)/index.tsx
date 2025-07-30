@@ -153,7 +153,7 @@ const HomeScreen = () => {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Quick Stats</Text>
           <View style={styles.statsContainer}>
-            <QuickStat title="Active Calls" value="0" icon="call" color="#4CAF50" onPress={() => router.push('/(tabs)/calls')} />
+            <QuickStat title="Missed Calls" value="0" icon="call" color="#F44336" onPress={() => router.push({ pathname: '/(tabs)/calls', params: { filter: 'missed' } })} />
             <QuickStat title="Unread" value={getUnreadDisplayValue()} icon="chatbubbles" color="#FF9800" onPress={() => router.push({ pathname: '/(tabs)/chats', params: { filter: 'unread' } })} />
             <QuickStat title="Online Friends" value={contacts.length.toString()} icon="people" color="#007AFF" onPress={() => router.push({ pathname: '/(tabs)/chats', params: { filter: 'online' } })} />
           </View>

@@ -4,7 +4,7 @@ import { useCallSignal } from '@/context/CallSignalContext';
 import { useEndedCall } from '@/context/EndedCallContext';
 import { callService } from '@/services/api';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     Animated,
@@ -46,11 +46,21 @@ const CallsScreen = () => {
   const [optimisticCalls, setOptimisticCalls] = useState<any[]>([]);
   const { authData } = useAuth();
   const router = useRouter();
+  const params = useLocalSearchParams();
   const { sendCallSignal } = useCallSignal();
   const endedCallContext = useEndedCall();
   const [activeFilter, setActiveFilter] = useState('all');
   const filterAnim = React.useRef(new Animated.Value(0)).current; // 0 for 'all', 1 for 'missed'
   const listOpacity = React.useRef(new Animated.Value(1)).current;
+
+  // Handle initial filter from URL parameters
+  useEffect(() => {
+    const filterFromParams = params.filter as string;
+    if (filterFromParams && (filterFromParams === 'missed' || filterFromParams === 'all')) {
+      setActiveFilter(filterFromParams);
+      animateFilter(filterFromParams === 'missed');
+    }
+  }, [params.filter]);
 
   // Animate filter indicator
   const animateFilter = (toMissed: boolean) => {
