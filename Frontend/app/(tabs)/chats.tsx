@@ -78,15 +78,26 @@ const ChatItem = ({ item, authData, selectedChats, selectionMode, handleChatSele
 
   // Determine the preview text for the last message
   let previewText = '';
+  console.log('ChatItem preview - item:', {
+    content: item.content,
+    imageUrl: item.imageUrl,
+    audioUrl: item.audioUrl,
+    fileUrl: item.fileUrl,
+    fileName: item.fileName,
+    fileType: item.fileType
+  });
   if (item.content && item.content.trim() !== '') {
     previewText = item.content;
   } else if (item.imageUrl) {
     previewText = '[Photo]';
   } else if (item.audioUrl) {
     previewText = '[Audio]';
+  } else if (item.fileUrl) {
+    previewText = '[File]';
   } else {
     previewText = '';
   }
+  console.log('ChatItem preview - final previewText:', previewText);
 
   return (
     <Pressable
@@ -215,6 +226,14 @@ const ChatsListScreen = () => {
             const otherUserId = convo.senderId === authData.user.id ? convo.recipientId : convo.senderId;
             unreadCount = await chatService.getPrivateUnreadCount(otherUserId);
           } catch {}
+          console.log('Initial conversation data:', {
+            content: convo.content,
+            imageUrl: convo.imageUrl,
+            audioUrl: convo.audioUrl,
+            fileUrl: convo.fileUrl,
+            fileName: convo.fileName,
+            fileType: convo.fileType
+          });
           return { ...convo, unreadCount };
         }));
 
@@ -277,6 +296,20 @@ const ChatsListScreen = () => {
   const onMessageReceived = useCallback((newMessage: any) => {
     if (!authData?.user?.id) return;
     
+    // Skip group messages - they are handled by useGroupWebSocket
+    if (newMessage.groupId) {
+      return;
+    }
+    
+    console.log('onMessageReceived - newMessage:', {
+      content: newMessage.content,
+      imageUrl: newMessage.imageUrl,
+      audioUrl: newMessage.audioUrl,
+      fileUrl: newMessage.fileUrl,
+      fileName: newMessage.fileName,
+      fileType: newMessage.fileType
+    });
+    
     setConversations(prevConversations => {
       const existingConversationIndex = prevConversations.findIndex(
         convo => 
@@ -292,6 +325,7 @@ const ChatsListScreen = () => {
           content: newMessage.content,
           imageUrl: newMessage.imageUrl,
           audioUrl: newMessage.audioUrl,
+          fileUrl: newMessage.fileUrl,
           timestamp: newMessage.timestamp,
           // Update unread count if message is from other user
           unreadCount: newMessage.senderId !== authData.user.id 
@@ -318,6 +352,7 @@ const ChatsListScreen = () => {
           content: newMessage.content,
           imageUrl: newMessage.imageUrl,
           audioUrl: newMessage.audioUrl,
+          fileUrl: newMessage.fileUrl,
           timestamp: newMessage.timestamp,
           unreadCount: newMessage.senderId !== authData.user.id ? 1 : 0,
         };
@@ -368,7 +403,14 @@ const ChatsListScreen = () => {
           const updatedGroups = [...prevGroups];
           const updatedGroup = {
             ...updatedGroups[groupIndex],
-            latestMessage: groupUpdate.message,
+            latestMessage: {
+              ...groupUpdate.message,
+              // Ensure all file fields are included
+              fileUrl: groupUpdate.message.fileUrl,
+              fileName: groupUpdate.message.fileName,
+              fileType: groupUpdate.message.fileType,
+              fileSize: groupUpdate.message.fileSize,
+            },
             unreadCount: groupUpdate.message.senderId !== authData?.user?.id 
               ? (updatedGroups[groupIndex].unreadCount || 0) + 1
               : updatedGroups[groupIndex].unreadCount || 0
@@ -577,7 +619,9 @@ const ChatsListScreen = () => {
                       ? '[Photo]'
                       : item.latestMessage.audioUrl
                         ? '[Audio]'
-                        : ''}
+                        : item.latestMessage.fileUrl
+                          ? '[File]'
+                          : ''}
                 </Text>
               ) : (
                 <Text style={styles.lastMessage} numberOfLines={1}>No messages yet.</Text>
@@ -597,15 +641,26 @@ const ChatsListScreen = () => {
 
     // Determine the preview text for the last message
     let previewText = '';
+    console.log('ChatItem preview - item:', {
+      content: item.content,
+      imageUrl: item.imageUrl,
+      audioUrl: item.audioUrl,
+      fileUrl: item.fileUrl,
+      fileName: item.fileName,
+      fileType: item.fileType
+    });
     if (item.content && item.content.trim() !== '') {
       previewText = item.content;
     } else if (item.imageUrl) {
       previewText = '[Photo]';
     } else if (item.audioUrl) {
       previewText = '[Audio]';
+    } else if (item.fileUrl) {
+      previewText = '[File]';
     } else {
       previewText = '';
     }
+    console.log('ChatItem preview - final previewText:', previewText);
 
     return (
       <Pressable

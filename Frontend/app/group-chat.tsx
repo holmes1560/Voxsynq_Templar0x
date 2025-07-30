@@ -13,9 +13,9 @@ import { PanGestureHandler } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedGestureHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import AudioRecorderBar from '../src/components/audio/AudioRecorderBar';
 import CustomModal from '../src/components/CustomModal';
-import ImageMessageBubble from '../src/components/ImageMessageBubble';
-import FileSelectionModal from '../src/components/FileSelectionModal';
+import CustomFileSelectionModal from '../src/components/CustomFileSelectionModal';
 import FileMessageBubble from '../src/components/FileMessageBubble';
+import ImageMessageBubble from '../src/components/ImageMessageBubble';
 
 const SWIPE_THRESHOLD = 60;
 const ICON_SIZE = 24;
@@ -875,7 +875,7 @@ const GroupChatScreen = () => {
       />
 
       {/* File Selection Modal */}
-      <FileSelectionModal
+      <CustomFileSelectionModal
         visible={showFileSelection}
         onClose={() => setShowFileSelection(false)}
         onImageSelected={handleImageUpload}

@@ -34,9 +34,9 @@ import { PanGestureHandler } from 'react-native-gesture-handler';
 
 import Animated, { Easing, runOnJS, useAnimatedGestureHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import CustomModal from '../../src/components/CustomModal';
-import ImageMessageBubble from '../../src/components/ImageMessageBubble';
-import FileSelectionModal from '../../src/components/FileSelectionModal';
+import CustomFileSelectionModal from '../../src/components/CustomFileSelectionModal';
 import FileMessageBubble from '../../src/components/FileMessageBubble';
+import ImageMessageBubble from '../../src/components/ImageMessageBubble';
 
 type ChatMessage = any;
 
@@ -1116,7 +1116,7 @@ const ChatDetailScreen = () => {
       />
 
       {/* File Selection Modal */}
-      <FileSelectionModal
+      <CustomFileSelectionModal
         visible={showFileSelection}
         onClose={() => setShowFileSelection(false)}
         onImageSelected={handleImageUpload}
